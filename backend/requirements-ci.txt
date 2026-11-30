@@ -12,7 +12,7 @@ reportlab==5.1.0
 pytest==9.2.0
 pytest-cov==7.1.0
 pytest-xdist==3.8.0
-httpx==0.28.1
+httpx==0.29.0
 anyio==4.16.0
 ruff==0.17.6
 mypy==2.4.1
