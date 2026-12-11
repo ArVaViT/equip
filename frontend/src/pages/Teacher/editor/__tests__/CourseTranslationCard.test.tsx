@@ -98,13 +98,27 @@ describe("CourseTranslationCard — is anything going to happen?", () => {
     expect(reason).toHaveTextContent("translate it by hand")
   })
 
-  it("tells the author of a draft that translation has not started, and what starts it", () => {
+  it("tells the author of a draft that a draft waits to be asked, and what starts it", () => {
     renderCard(makeProgress({ job_pending: false, stuck_reason: "translating", status: "draft" }), {
       status: "draft",
     })
     expect(screen.getByTestId("translation-reason")).toHaveTextContent(
-      "Translation has not started yet",
+      "A draft is not translated on its own",
     )
+  })
+
+  // The sentence used to send the teacher to «Подготовить к публикации» —
+  // a button renamed to «Перевести сейчас» long before, so the card pointed
+  // at a button that was not on the screen. Every language names the button
+  // the card actually shows.
+  it.each(["en", "de", "uk", "ru"])("names the button that is on the card (%s)", async (lng) => {
+    await i18n.changeLanguage(lng)
+    renderCard(makeProgress({ job_pending: false, stuck_reason: "translating", status: "draft" }), {
+      status: "draft",
+    })
+    const button = screen.getByRole("button").textContent ?? ""
+    expect(button).not.toBe("")
+    expect(screen.getByTestId("translation-reason").textContent).toContain(button)
   })
 
   it("says a sent-out course with nothing scheduled will continue on its own", () => {
