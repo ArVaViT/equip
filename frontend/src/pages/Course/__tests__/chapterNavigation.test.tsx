@@ -155,7 +155,16 @@ describe("a lesson that no module groups", () => {
 
   it("counts the lesson against the course", async () => {
     await open("/courses/c1/chapters/l3", "Antioch")
-    expect(screen.getAllByText("Lesson 3 of 4").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("3 of 4").length).toBeGreaterThan(0)
+  })
+
+  it("does not call every step a lesson", async () => {
+    // The position sits beside the chapter's type («Assignment · …»). It
+    // used to read «Assignment · Lesson 3 of 8»: a test and an assignment
+    // were counted, and named, as lessons. The type says what it is; the
+    // position only says where.
+    await open("/courses/c1/chapters/l3", "Antioch")
+    expect(screen.queryByText(/Lesson \d+ of \d+/)).not.toBeInTheDocument()
   })
 
   it("leads back to the course, because there is no module to lead back to", async () => {
@@ -217,7 +226,7 @@ describe("a lesson inside a module", () => {
     // «Lesson 1 of 1» on the last module told a student they were at the
     // start of something they were three lessons into.
     await open("/courses/c1/modules/m2/chapters/b1", "Antioch")
-    expect(screen.getAllByText("Lesson 3 of 3").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("3 of 3").length).toBeGreaterThan(0)
   })
 
   it("offers the course after the last lesson of the last module", async () => {

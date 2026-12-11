@@ -1105,7 +1105,7 @@
     "nextEyebrow": "Weiter",
     "notTranslated": "Diese Lektion ist noch nicht in Ihrer Sprache verfügbar. Sie erscheint hier, sobald sie fertig ist.",
     "readingTime": "≈ {{count}} Min. Lesezeit",
-    "positionEyebrow": "Lektion {{current}} von {{total}}",
+    "positionEyebrow": "{{current}} von {{total}}",
     "prevChapter": "Vorige Lektion",
     "prevEyebrow": "Zurück",
     "submitAssignmentToComplete": "Reichen Sie die Aufgabe ein, um diese Lektion abzuschließen"
