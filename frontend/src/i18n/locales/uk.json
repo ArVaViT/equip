@@ -2156,7 +2156,6 @@
       "moduleAdded": "Модуль додано",
       "moduleAddFailed": "Не вдалося додати модуль",
       "moduleRemoveFailed": "Не вдалося прибрати модуль",
-      "moduleOrderFailed": "Не вдалося зберегти порядок модулів",
       "announcementPostFailed": "Не вдалося опублікувати оголошення",
       "announcementDeleteFailed": "Не вдалося видалити оголошення",
       "eventCreated": "Подію створено",

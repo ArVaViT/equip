@@ -2074,7 +2074,6 @@
       "moduleAdded": "Module added",
       "moduleAddFailed": "Failed to add module",
       "moduleRemoveFailed": "Failed to remove module",
-      "moduleOrderFailed": "Failed to save module order",
       "announcementPostFailed": "Failed to post announcement",
       "announcementDeleteFailed": "Failed to delete announcement",
       "eventCreated": "Event created",
