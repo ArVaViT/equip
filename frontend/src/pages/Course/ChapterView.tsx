@@ -9,6 +9,7 @@ import { ReadingMinutes } from "@/components/course/ReadingMinutes"
 import { renderMathIn } from "@/lib/katex-render"
 import { renderToggleCalloutsIn } from "@/lib/callout-toggle"
 import { attachCopyButtonsIn } from "@/lib/codeblock-copy"
+import { wrapTablesIn } from "@/lib/table-scroll"
 import { ImageLightbox } from "@/components/chapter/ImageLightbox"
 import PageSpinner from "@/components/ui/PageSpinner"
 import { Button } from "@/components/ui/button"
@@ -116,6 +117,9 @@ function TextBlockRender({ html }: { html: string }) {
     // ``<summary>`` and the rendered spans go along intact — but
     // toggle-first avoids extra DOM churn.
     renderToggleCalloutsIn(ref.current)
+    // A wide table scrolls on its own instead of squeezing its words to a
+    // letter a line on a phone (lib/table-scroll).
+    wrapTablesIn(ref.current)
     // Before KaTeX, which skips the text it has not rendered yet anyway:
     // «Ин 3:16» on one line, no «в» left hanging (lib/typography).
     tieTypographyIn(ref.current, i18n.resolvedLanguage ?? i18n.language)
