@@ -29,7 +29,6 @@ from typing import TYPE_CHECKING
 
 from app.models.organization import (
     MEMBERSHIP_RANK,
-    STAFF_ROLES,
     MembershipRole,
     MembershipSource,
     MembershipStatus,
@@ -309,7 +308,3 @@ def grant_student_memberships(
     mirror_roles(db, people)
     db.flush()
     return joining
-
-
-def is_staff_role(role: str) -> bool:
-    return role in STAFF_ROLES
