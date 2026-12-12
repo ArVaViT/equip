@@ -2,8 +2,9 @@
  * The first-run screens are a chunk of their own, so the readers the gate has
  * nothing to show (almost all of them, on every page) never download the
  * animation library behind them. A reader it does have something for meets a
- * blank cover in the gate's place while the chunk arrives — never the page
- * underneath — and then the dialog.
+ * modal loading cover in the gate's place while the chunk arrives — it holds
+ * the pointer and the keyboard, so the page underneath cannot be reached —
+ * and then the gate's own dialog.
  *
  * Its own file: the module graph is fresh here, so the chunk has not been
  * loaded by an earlier test.

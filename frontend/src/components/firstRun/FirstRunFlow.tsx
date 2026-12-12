@@ -264,7 +264,7 @@ export function FirstRunFlow() {
  * layer. It covers the page for the pointer, and it takes the keyboard too —
  * focus moves onto it, Tab and Escape go nowhere, and focus that escapes is
  * brought back — so nothing under it can be reached for the moment the chunk
- * takes on a slow connection.
+ * takes on a slow connection. Leaving, it hands focus back to where it was.
  */
 function FirstRunCover() {
   const { t } = useTranslation()
@@ -272,6 +272,9 @@ function FirstRunCover() {
   useEffect(() => {
     const cover = ref.current
     if (!cover) return
+    // Where the reader was, to go back to if the cover leaves without the
+    // gate: the server can answer "nothing owed" before the screens arrive.
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     cover.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Tab" && e.key !== "Escape") return
@@ -286,6 +289,7 @@ function FirstRunCover() {
     return () => {
       document.removeEventListener("keydown", onKey, true)
       document.removeEventListener("focusin", onFocus)
+      if (previous && previous !== document.body && previous.isConnected) previous.focus()
     }
   }, [])
   return (
