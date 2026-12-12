@@ -38,6 +38,7 @@ from app.services.content_versions import (
     delete_entity_cv_rows,
     dual_write_entity_content,
     fetch_cv_entity_texts_with_fallback,
+    remove_cleared_optional_fields,
 )
 from app.services.course_service import sync_enrollment_progress
 from app.services.domain_access import course_source_locale_for_chapter as _course_source_locale_for_chapter
@@ -229,6 +230,7 @@ def update_assignment(
 
     db.flush()
     source_locale = _course_source_locale_for_chapter(db, assignment.chapter_id)
+    remove_cleared_optional_fields(db, entity_type="assignment", entity_id=str(assignment.id), texts=text_patch)
     if text_patch:
         dual_write_entity_content(
             db,

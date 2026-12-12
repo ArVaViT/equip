@@ -30,6 +30,7 @@ from app.services.content_versions import (
     delete_entity_cv_rows,
     dual_write_entity_content,
     fetch_cv_entity_texts_with_fallback,
+    remove_cleared_optional_fields,
 )
 from app.services.course_notifications import (
     course_title,
@@ -576,6 +577,7 @@ def update_course_event(
     source_locale = course.source_locale
     if text_patch:
         for target in [event, *siblings]:
+            remove_cleared_optional_fields(db, entity_type="course_event", entity_id=str(target.id), texts=text_patch)
             dual_write_entity_content(
                 db,
                 entity_type="course_event",
