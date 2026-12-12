@@ -334,3 +334,7 @@ class TestAQuotationThatRunsPastItsVerse:
     def test_a_last_word_spelled_another_way_is_not_more(self) -> None:
         html = "<p>«А ученики исполнялись радости и Духа Святого» (Деян. 13:52).</p>"
         assert _refs(html) == [BibleRef("acts", 13, 52)]
+
+    def test_a_spelling_variant_does_not_also_excuse_a_word_past_the_verse(self) -> None:
+        html = "<p>«А ученики исполнялись радости и Духа Святого и сказал» (Деян. 13:52).</p>"
+        assert _refs(html) == []

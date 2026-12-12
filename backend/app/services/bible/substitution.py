@@ -501,7 +501,7 @@ _WORDS: Final = re.compile(r"[^\W\d_]+", re.UNICODE)
 _SAME_WORD: Final[float] = 0.6
 
 
-def _left_out(author_text: str, canonical: str, *, rewording_counts: bool = True) -> list[str]:
+def _left_out(author_text: str, canonical: str) -> list[str]:
     """Words of ``canonical`` the author did not quote, connectives aside.
 
     Empty when the author quoted the whole verse — the only quotation
@@ -531,7 +531,7 @@ def _left_out(author_text: str, canonical: str, *, rewording_counts: bool = True
             unplaced.extend(author[a_from:a_to])
         elif tag == "replace":
             ours = author[a_from:a_to]
-            if rewording_counts and (v_to - v_from) > (a_to - a_from):
+            if (v_to - v_from) > (a_to - a_from):
                 missing.extend(
                     word
                     for word in verse[v_from:v_to]
@@ -581,17 +581,26 @@ def _goes_on(author_text: str, canonical: str) -> list[str]:
     # ``might be saved through him`` against ``through him might be
     # saved`` — not one past it.
     placed = {index for block in blocks for index in range(block.b, block.b + block.size)}
-    verse_tail = [word for index, word in enumerate(verse) if index not in placed]
-    beyond = [
-        word
-        for word in author[last.a + last.size :]
-        if word not in _CONNECTIVES
-        and not any(SequenceMatcher(None, word, theirs).ratio() >= _SAME_WORD for theirs in verse_tail)
-    ]
+    unplaced = [(index, word) for index, word in enumerate(verse) if index not in placed]
+    beyond: list[str] = []
+    for word in author[last.a + last.size :]:
+        if word in _CONNECTIVES:
+            continue
+        twin = next(
+            (pair for pair in unplaced if SequenceMatcher(None, word, pair[1]).ratio() >= _SAME_WORD),
+            None,
+        )
+        if twin is not None:
+            # Spent: one verse word answers for one author word, never two.
+            unplaced.remove(twin)
+            continue
+        beyond.append(word)
     # Where the verse too goes on past the last shared word, the two
     # endings are one ending worded twice (``Leben haben`` / ``Leben
-    # hat``): only what the author has beyond the verse's count is more.
-    return beyond[len(verse) - (last.b + last.size) :]
+    # hat``): only what the author has beyond the verse's words still
+    # unanswered is more.
+    still_unanswered = sum(1 for index, _word in unplaced if index >= last.b + last.size)
+    return beyond[still_unanswered:]
 
 
 #: What the bundled Synodal file prints that is not the verse: the
