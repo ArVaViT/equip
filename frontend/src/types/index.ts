@@ -922,6 +922,9 @@ export interface CourseEvent {
   /** As on `CalendarEvent`: «2 из 4» next to the repeat mark. */
   series_index?: number | null
   series_count?: number | null
+  /** The lesson this class is about («модуль = лекция»), when the teacher
+   *  named one. The lesson page shows its class from this. */
+  chapter_id?: string | null
   created_by: string
   created_at: string
 }

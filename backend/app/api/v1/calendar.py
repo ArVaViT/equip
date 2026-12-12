@@ -12,7 +12,7 @@ from app.core.errors import ErrorCode, equip_error
 from app.core.i18n import t
 from app.core.meeting_url import find_meeting_url
 from app.core.sanitize import sanitize_multiline_text, sanitize_plain_text
-from app.models.course import Course, CourseStatus
+from app.models.course import Chapter, Course, CourseStatus
 from app.models.course_event import CourseEvent
 from app.models.enrollment import Enrollment
 from app.models.notification import Notification
@@ -233,6 +233,7 @@ def _course_event_to_response(db: Session, event: CourseEvent, *, source_locale:
             "series_id": event.series_id,
             "series_index": index,
             "series_count": count,
+            "chapter_id": event.chapter_id,
             "created_by": event.created_by,
             "created_at": event.created_at,
         }
@@ -272,6 +273,29 @@ def _series_rejected(reason: str) -> Exception:
         message=f"Event series rejected: {reason}",
         context={"resource_type": "course_event", "reason": f"series_{reason}"},
     )
+
+
+def _chapter_of_course(db: Session, course_id: str, chapter_id: str) -> str:
+    """``chapter_id``, once it is known to be a live lesson of ``course_id``.
+
+    The foreign key only says the row exists. A class pointing at another
+    course's lesson would show up on a page of a course its students may not
+    be in, and a lesson in the bin is not one a student can open — so both
+    are refused, loudly, rather than stored.
+    """
+    found = (
+        db.query(Chapter.id)
+        .filter(Chapter.id == chapter_id, Chapter.course_id == course_id, Chapter.deleted_at.is_(None))
+        .first()
+    )
+    if found is None:
+        raise equip_error(
+            ErrorCode.VALIDATION_FAILED,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            message="The lesson is not one of this course's",
+            context={"resource_type": "course_event", "reason": "chapter_not_in_course", "chapter_id": chapter_id},
+        )
+    return chapter_id
 
 
 @router.get("/events", response_model=list[CalendarEvent])
@@ -334,6 +358,7 @@ def create_course_event(
     # prose that gets tags stripped out of it, and a URL is not prose
     # (the schema validator already refused anything but http(s)).
     meeting_url = data.meeting_url or find_meeting_url(description)
+    chapter_id = _chapter_of_course(db, course_id, data.chapter_id) if data.chapter_id else None
     if data.repeat is not None and data.event_type == "deadline":
         # A deadline is a moment in a course, not a weekly meeting; twelve
         # copies of one is a slip in the form, not a plan.
@@ -370,6 +395,10 @@ def create_course_event(
             # A recording belongs to one class; a series being created
             # has had none of them yet except, at most, the first.
             recording_url=data.recording_url if not events else None,
+            # The same for the lesson: "module = one lecture", so the
+            # lesson named in the form is the first class's. The others
+            # get theirs one by one, as their lectures are written.
+            chapter_id=chapter_id if not events else None,
             duration_minutes=data.duration_minutes,
             series_id=series_id,
             time_zone=series_zone,
@@ -426,6 +455,11 @@ def list_course_events(
             "fallback tier."
         ),
     ),
+    chapter_id: str | None = Query(
+        None,
+        max_length=36,
+        description="Only the classes linked to this lesson — what the lesson page shows.",
+    ),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[CourseEventResponse]:
@@ -475,7 +509,12 @@ def list_course_events(
             message="Only the course owner or an admin can request source-language content",
             context={"resource_type": "course_event", "course_id": course_id},
         )
-    rows = db.query(CourseEvent).filter(CourseEvent.course_id == course_id).order_by(CourseEvent.event_date).all()
+    q = db.query(CourseEvent).filter(CourseEvent.course_id == course_id)
+    if chapter_id is not None:
+        # Inside the course already checked above: a lesson id from another
+        # course finds nothing here, not that course's classes.
+        q = q.filter(CourseEvent.chapter_id == chapter_id)
+    rows = q.order_by(CourseEvent.event_date).all()
     # Locale wins. Every reader — students, owners, admins — gets the locale
     # overlay when one exists. ``?source=1`` collapses display_locale to
     # source_locale and prefers human rows in the any-locale fallback tier
@@ -524,6 +563,14 @@ def update_course_event(
     if "description" in updates:
         v = updates.pop("description")
         text_patch["description"] = sanitize_multiline_text(v) if v is not None else None
+    # Checked only when it changes. A lesson moved to the bin after the link
+    # was made keeps its link (restoring the lesson restores it), and the
+    # form sends the link back with every unrelated edit — refusing the
+    # unchanged value would refuse a retitle for a reason the teacher
+    # cannot see.
+    new_chapter = updates.get("chapter_id")
+    if new_chapter is not None and new_chapter != event.chapter_id:
+        _chapter_of_course(db, course_id, new_chapter)
     # A moved event is the one edit students must hear about — a
     # retitled one is not. Compare as instants: SQLite hands the old
     # value back naive, Postgres aware, and the patch is always aware.
@@ -541,7 +588,9 @@ def update_course_event(
     # own and never travels; a move travels as the same shift on the wall
     # clock — 20:00 → 19:00 is 19:00 on every lesson's own day.
     siblings = _series_siblings(db, event, scope)
-    shared = {k: v for k, v in updates.items() if k not in ("recording_url", "event_date")}
+    # The lesson is one class's own too: the next Saturday is the next
+    # lecture, with a lesson of its own.
+    shared = {k: v for k, v in updates.items() if k not in ("recording_url", "event_date", "chapter_id")}
     for sibling in siblings:
         for field, value in shared.items():
             setattr(sibling, field, value)

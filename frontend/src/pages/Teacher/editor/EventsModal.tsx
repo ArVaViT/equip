@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { CalendarDays, Pencil, Repeat, Save, Trash2 } from "lucide-react"
+import { BookOpen, CalendarDays, Pencil, Repeat, Save, Trash2 } from "lucide-react"
 import { EmptyState, ErrorState, Modal } from "@/components/patterns"
 import { EventTypeBadge } from "./badges"
 import { DURATION_CHOICES, MAX_SERIES, takesTime, withEventType, type EventFormState } from "./types"
@@ -56,6 +56,22 @@ interface Props {
   /** The hour a freshly picked day starts at — the course's usual class
    *  time, when the calendar knows it. */
   defaultTime?: { hh: number; mm: number }
+  /** The course's lessons in reading order, for «which lesson is this class
+   *  about». Absent where they are not at hand (the calendar's dialog): no
+   *  picker then, and an event's link is kept as it is. */
+  chapters?: readonly LessonOption[]
+}
+
+/** A lesson as the picker needs it. */
+export interface LessonOption {
+  id: string
+  title: string
+}
+
+/** «3. Деяния 2» — the number tells apart lessons with one title. */
+function lessonLabel(chapters: readonly LessonOption[], id: string): string | null {
+  const index = chapters.findIndex((c) => c.id === id)
+  return index === -1 ? null : `${index + 1}. ${chapters[index]!.title}`
 }
 
 import { EVENT_TYPE_LABEL_KEYS } from "./eventTypes"
@@ -81,6 +97,7 @@ export function EventsModal({
   onReload,
   header,
   defaultTime,
+  chapters,
 }: Props) {
   const { t, i18n } = useTranslation()
   const ids = useId()
@@ -104,6 +121,12 @@ export function EventsModal({
           date: formatDateLong(`${lastDay}T12:00:00Z`, { timeZone: "UTC" }),
         })
       : ""
+  // Each class of a new series is its own lecture, linked one by one later;
+  // the picker is for one class.
+  const showLessonPicker = Boolean(chapters && chapters.length > 0) && !repeating
+  // A link to a lesson that is no longer in the list (in the bin) is kept
+  // and named as such, rather than shown as «none» and dropped on save.
+  const lessonMissing = Boolean(chapters && form.chapter_id && !lessonLabel(chapters, form.chapter_id))
   const canSubmit =
     form.title.trim() && form.event_date && !meetingUrlBroken && !recordingBroken && !countBroken && !saving
 
@@ -240,6 +263,35 @@ export function EventsModal({
               </div>
             </div>
           )}
+          {showLessonPicker && chapters && (
+            <div className="space-y-1">
+              <Label className="text-xs" htmlFor={`${ids}-lesson`}>
+                {t("teacherEditor.modals.events.lesson")}
+              </Label>
+              <Select
+                value={form.chapter_id || "none"}
+                onValueChange={(v) => patch({ chapter_id: v === "none" ? "" : v })}
+              >
+                <SelectTrigger size="sm" id={`${ids}-lesson`} aria-describedby={`${ids}-lesson-hint`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{t("teacherEditor.modals.events.lessonNone")}</SelectItem>
+                  {lessonMissing && (
+                    <SelectItem value={form.chapter_id}>{t("teacherEditor.modals.events.lessonUnavailable")}</SelectItem>
+                  )}
+                  {chapters.map((c, i) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {`${i + 1}. ${c.title}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p id={`${ids}-lesson-hint`} className="text-xs text-ink-muted">
+                {t("teacherEditor.modals.events.lessonHint")}
+              </p>
+            </div>
+          )}
           {/* Optional, and it looks optional: its own labelled row after
               the type and the date, never a required-field asterisk. A
               deadline and an exam in a room have nothing to join, and
@@ -346,7 +398,13 @@ export function EventsModal({
           // scrolling inside a scrolling sheet trapped the thumb on a phone.
           <div className="space-y-2">
             {events.map((event) => (
-              <EventRow key={event.id} event={event} onEdit={onEdit} onDelete={onDelete} />
+              <EventRow
+                key={event.id}
+                event={event}
+                lesson={chapters && event.chapter_id ? lessonLabel(chapters, event.chapter_id) : null}
+                onEdit={onEdit}
+                onDelete={onDelete}
+              />
             ))}
           </div>
         )}
@@ -363,10 +421,13 @@ export function EventsModal({
 
 function EventRow({
   event,
+  lesson,
   onEdit,
   onDelete,
 }: {
   event: CourseEvent
+  /** The linked lesson's label, when the list of lessons is at hand. */
+  lesson: string | null
   onEdit: (e: CourseEvent) => void
   onDelete: (id: string) => void
 }) {
@@ -398,6 +459,13 @@ function EventRow({
             </span>
           )}
         </time>
+        {lesson && (
+          <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-ink-muted">
+            <BookOpen className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden />
+            <span className="sr-only">{t("teacherEditor.modals.events.lesson")}: </span>
+            <span className="truncate">{lesson}</span>
+          </p>
+        )}
         {event.description && (
           <p className="text-xs text-ink-muted mt-0.5 line-clamp-1">
             {event.description}

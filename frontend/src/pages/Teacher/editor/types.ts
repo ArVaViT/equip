@@ -21,6 +21,8 @@ export interface EventFormState {
   repeat_every: "0" | "1" | "2"
   /** How many classes the series holds, the first one included. */
   repeat_count: string
+  /** The lesson this class is about («модуль = лекция»); blank = none. */
+  chapter_id: string
 }
 
 /** The lengths offered for a class. An exam can take a morning. */
@@ -59,6 +61,7 @@ export const EMPTY_EVENT_FORM: EventFormState = {
   duration_minutes: "",
   repeat_every: "0",
   repeat_count: "8",
+  chapter_id: "",
 }
 
 export type CourseEditorModal =

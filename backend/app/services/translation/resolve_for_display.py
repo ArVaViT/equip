@@ -1375,6 +1375,7 @@ def localize_course_event_rows(
                     "series_id": e.series_id,
                     "series_index": index,
                     "series_count": count,
+                    "chapter_id": e.chapter_id,
                     "created_by": e.created_by,
                     "created_at": e.created_at,
                 }

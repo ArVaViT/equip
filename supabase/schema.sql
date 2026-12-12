@@ -863,6 +863,7 @@ CREATE TABLE public.course_events (
     series_id uuid,
     reminded_at timestamp with time zone,
     time_zone character varying(64),
+    chapter_id character varying,
     CONSTRAINT course_events_duration_minutes_check CHECK (((duration_minutes IS NULL) OR ((duration_minutes >= 1) AND (duration_minutes <= 1440))))
 );
 
@@ -2487,6 +2488,13 @@ CREATE INDEX ix_content_versions_twin_lookup ON public.content_versions USING bt
 
 
 --
+-- Name: ix_course_events_chapter_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_course_events_chapter_id ON public.course_events USING btree (chapter_id) WHERE (chapter_id IS NOT NULL);
+
+
+--
 -- Name: ix_course_events_course_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3398,6 +3406,14 @@ ALTER TABLE ONLY public.content_versions
 
 ALTER TABLE ONLY public.content_versions
     ADD CONSTRAINT content_versions_superseded_by_fkey FOREIGN KEY (superseded_by) REFERENCES public.content_versions(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: course_events course_events_chapter_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.course_events
+    ADD CONSTRAINT course_events_chapter_id_fkey FOREIGN KEY (chapter_id) REFERENCES public.chapters(id) ON DELETE SET NULL;
 
 
 --

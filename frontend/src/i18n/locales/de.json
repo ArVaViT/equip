@@ -1108,7 +1108,10 @@
     "positionEyebrow": "{{current}} von {{total}}",
     "prevChapter": "Vorige Lektion",
     "prevEyebrow": "Zurück",
-    "submitAssignmentToComplete": "Reichen Sie die Aufgabe ein, um diese Lektion abzuschließen"
+    "submitAssignmentToComplete": "Reichen Sie die Aufgabe ein, um diese Lektion abzuschließen",
+    "liveClass": {
+      "heading": "Live-Termin"
+    }
   },
   "quiz": {
     "result": {
@@ -2064,7 +2067,11 @@
         },
         "editAria": "Termin {{title}} bearbeiten",
         "deleteAria": "Termin {{title}} löschen",
-        "notifyHint": "Eingeschriebene Studierende werden über einen neuen Termin und über eine Verschiebung benachrichtigt."
+        "notifyHint": "Eingeschriebene Studierende werden über einen neuen Termin und über eine Verschiebung benachrichtigt.",
+        "lesson": "Lektion",
+        "lessonNone": "Keine Lektion",
+        "lessonUnavailable": "Gelöschte Lektion",
+        "lessonHint": "Die Lektion zeigt diesen Termin selbst an: die Uhrzeit, den Link zum Treffen, danach die Aufzeichnung."
       }
     },
     "toast": {
