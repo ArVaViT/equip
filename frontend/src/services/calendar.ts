@@ -58,20 +58,6 @@ export const calendarService = {
   },
 
   /**
-   * The classes a lesson is about — what the lesson page shows beside its
-   * text. The same endpoint and the same enrolment rule as the course's
-   * calendar, filtered on the server to the lesson.
-   */
-  async getChapterEvents(courseId: string, chapterId: string): Promise<CourseEvent[]> {
-    return cached(`calendar:course-events:${courseId}:chapter:${chapterId}`, CACHE_TTL.TWO_MINUTES, async () => {
-      const response = await api.get<CourseEvent[]>(`/courses/${courseId}/events`, {
-        params: { chapter_id: chapterId },
-      })
-      return response.data
-    })
-  },
-
-  /**
    * Teacher-only fetch returning source-language event titles +
    * descriptions, used by the calendar event editor. Mirrors the
    * `?source=1` pattern from `getCourseForEdit` /
@@ -95,7 +81,6 @@ export const calendarService = {
   ): Promise<CourseEvent> {
     const response = await api.post<CourseEvent>(`/courses/${courseId}/events`, data)
     cacheInvalidate(`calendar:course-events:${courseId}`)
-    cacheInvalidatePrefix(`calendar:course-events:${courseId}:chapter:`)
     cacheInvalidatePrefix("calendar:events:")
     return response.data
   },
@@ -112,7 +97,6 @@ export const calendarService = {
       scope === "this" ? undefined : { params: { scope } },
     )
     cacheInvalidate(`calendar:course-events:${courseId}`)
-    cacheInvalidatePrefix(`calendar:course-events:${courseId}:chapter:`)
     cacheInvalidatePrefix("calendar:events:")
     return response.data
   },
@@ -123,7 +107,6 @@ export const calendarService = {
       scope === "this" ? undefined : { params: { scope } },
     )
     cacheInvalidate(`calendar:course-events:${courseId}`)
-    cacheInvalidatePrefix(`calendar:course-events:${courseId}:chapter:`)
     cacheInvalidatePrefix("calendar:events:")
   },
 }

@@ -14,8 +14,10 @@ function asCalendarEvent(event: CourseEvent): CalendarEvent {
   return {
     ...event,
     description: event.description ?? null,
-    // Inside the course already: no link back to it on the card.
+    // Inside the course already: no link back to it on the card — and none
+    // to this very lesson («Открыть урок» on a deadline), which is open.
     course_title: null,
+    chapter_id: null,
     source: "course_event",
   }
 }
@@ -44,10 +46,14 @@ export function LessonClass({ courseId, chapterId }: { courseId: string; chapter
   useEffect(() => {
     let cancelled = false
     setEvents([])
+    // The course's whole list, filtered here: it is the list the course page
+    // already holds in the cache, so stepping through lessons asks for it
+    // once, not once a lesson. (The server can filter too —
+    // ``?chapter_id=`` — for a client without the list.)
     calendarService
-      .getChapterEvents(courseId, chapterId)
+      .getCourseEvents(courseId)
       .then((list) => {
-        if (!cancelled) setEvents(list)
+        if (!cancelled) setEvents(list.filter((e) => e.chapter_id === chapterId))
       })
       .catch(() => {
         if (!cancelled) setEvents([])

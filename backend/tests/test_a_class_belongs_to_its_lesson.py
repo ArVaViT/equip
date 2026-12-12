@@ -229,3 +229,17 @@ def test_linking_a_lesson_is_not_news_for_the_class(client: TestClient, db: Sess
         json={"chapter_id": lesson, "recording_url": "https://youtu.be/abc"},
     )
     assert db.query(Notification).filter(Notification.type == "recording_ready").count() == 1
+
+
+def test_a_blank_lesson_is_no_lesson_on_create_and_on_update(client: TestClient, db: Session, student: User) -> None:
+    course_id = _published_course_with_student(db, student)
+    lesson = _lesson(db, course_id)
+
+    created = _create_event(client, course_id, chapter_id="")
+    assert created.status_code == 201, created.text
+    assert created.json()["chapter_id"] is None
+
+    event = _create_event(client, course_id, chapter_id=lesson).json()
+    cleared = client.put(f"{COURSES}/{course_id}/events/{event['id']}", json={"chapter_id": ""})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["chapter_id"] is None

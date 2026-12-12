@@ -123,7 +123,8 @@ export function EventsModal({
       : ""
   // Each class of a new series is its own lecture, linked one by one later;
   // the picker is for one class.
-  const showLessonPicker = Boolean(chapters && chapters.length > 0) && !repeating
+  // A deadline is not a class the lesson could show («Занятие»): no picker.
+  const showLessonPicker = Boolean(chapters && chapters.length > 0) && !repeating && takesTime(form.event_type)
   // A link to a lesson that is no longer in the list (in the bin) is kept
   // and named as such, rather than shown as «none» and dropped on save.
   const lessonMissing = Boolean(chapters && form.chapter_id && !lessonLabel(chapters, form.chapter_id))

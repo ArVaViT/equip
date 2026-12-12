@@ -43,6 +43,11 @@ describe("pickLessonClass", () => {
   it("is the latest class once all are over — the one with the recording", () => {
     expect(pickLessonClass([cls("0", "2026-10-10T16:00:00Z"), past], NOW)?.id).toBe("1")
   })
+  it("is never a deadline: the card is a class", () => {
+    expect(pickLessonClass([cls("d", "2026-10-31T16:00:00Z", { event_type: "deadline" })], NOW)).toBeNull()
+    expect(pickLessonClass([cls("d", "2026-10-25T16:00:00Z", { event_type: "deadline" }), next], NOW)?.id).toBe("3")
+  })
+
   it("is nothing when no class names the lesson", () => {
     expect(pickLessonClass([], NOW)).toBeNull()
   })
@@ -71,16 +76,35 @@ describe("LessonClass", () => {
   })
 
   it("asks for this lesson's classes and shows the one on now with a solid Join", async () => {
-    const get = vi.spyOn(calendarService, "getChapterEvents").mockResolvedValue([cls("2", "2026-10-24T15:50:00Z")])
+    const get = vi.spyOn(calendarService, "getCourseEvents").mockResolvedValue([cls("2", "2026-10-24T15:50:00Z")])
     renderCard()
     expect(await screen.findByText("Занятие")).toBeInTheDocument()
-    expect(get).toHaveBeenCalledWith("c1", "ch-1")
+    expect(get).toHaveBeenCalledWith("c1")
     const join = screen.getByRole("link", { name: /Лекция 2/ })
     expect(join).toHaveAttribute("href", ZOOM)
   })
 
+  it("shows only this lesson's class out of the course's list", async () => {
+    vi.spyOn(calendarService, "getCourseEvents").mockResolvedValue([
+      cls("9", "2026-10-24T15:50:00Z", { chapter_id: "ch-other" }),
+      cls("8", "2026-10-24T15:55:00Z", { chapter_id: null }),
+      cls("3", "2026-10-31T16:00:00Z"),
+    ])
+    renderCard()
+    expect(await screen.findByText("Лекция 3")).toBeInTheDocument()
+    expect(screen.queryByText("Лекция 9")).toBeNull()
+    expect(screen.queryByText("Лекция 8")).toBeNull()
+  })
+
+  it("never offers «open the lesson» on the lesson itself", async () => {
+    vi.spyOn(calendarService, "getCourseEvents").mockResolvedValue([cls("2", "2026-10-24T15:50:00Z")])
+    renderCard()
+    await screen.findByText("Занятие")
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).not.toContain("/courses/c1/chapters/ch-1")
+  })
+
   it("after the class, offers its recording and no Join", async () => {
-    vi.spyOn(calendarService, "getChapterEvents").mockResolvedValue([
+    vi.spyOn(calendarService, "getCourseEvents").mockResolvedValue([
       cls("1", "2026-10-17T16:00:00Z", { recording_url: "https://youtu.be/x" }),
     ])
     renderCard()
@@ -91,7 +115,7 @@ describe("LessonClass", () => {
   })
 
   it("renders nothing for a lesson no class names, or when the list cannot be read", async () => {
-    const get = vi.spyOn(calendarService, "getChapterEvents").mockRejectedValue(new Error("down"))
+    const get = vi.spyOn(calendarService, "getCourseEvents").mockRejectedValue(new Error("down"))
     const { container } = renderCard()
     await waitFor(() => expect(get).toHaveBeenCalled())
     expect(container).toBeEmptyDOMElement()

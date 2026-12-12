@@ -82,6 +82,11 @@ describe("EventsModal — the lesson picker", () => {
     expect(screen.queryByLabelText("Урок курса")).toBeNull()
   })
 
+  it("is not offered on a deadline: a due date is not a class", () => {
+    renderModal({ event_type: "deadline" }, { chapters: CHAPTERS })
+    expect(screen.queryByLabelText("Урок курса")).toBeNull()
+  })
+
   it("names a lesson that is no longer in the course rather than showing «none»", () => {
     renderModal({ event_type: "live_session", chapter_id: "ch-gone" }, { chapters: CHAPTERS })
     expect(screen.getByLabelText("Урок курса")).toHaveTextContent("Урок удалён")
@@ -129,6 +134,19 @@ describe("useEventsSection — the lesson on the way to the server", () => {
       result.current.setForm({
         ...EMPTY_EVENT_FORM, title: "Лекция", event_type: "live_session", event_date: "2099-10-24T20:00",
         repeat_every: "1", repeat_count: "4", chapter_id: "ch-2",
+      }),
+    )
+    await act(() => result.current.save())
+    expect(create.mock.calls[0]![1]).toMatchObject({ chapter_id: null })
+  })
+
+  it("a deadline names no lesson, whatever the hidden picker last held", async () => {
+    const create = vi.spyOn(coursesService, "createCourseEvent").mockResolvedValue(event())
+    vi.spyOn(coursesService, "getCourseEventsForEdit").mockResolvedValue([])
+    const { result } = renderHook(() => useEventsSection("c1", confirm))
+    act(() =>
+      result.current.setForm({
+        ...EMPTY_EVENT_FORM, title: "Сдать эссе", event_type: "deadline", event_date: "2099-10-24T20:00", chapter_id: "ch-2",
       }),
     )
     await act(() => result.current.save())

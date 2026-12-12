@@ -228,8 +228,10 @@ export function useEventsSection(
       // lesson, and a form opened from an event carries its link back
       // unchanged (the calendar's dialog has no lesson picker and must not
       // drop it). A new series names none — the picker is hidden there,
-      // as each of its classes is its own lecture.
-      payload.chapter_id = !editingId && lastDay ? null : form.chapter_id || null
+      // as each of its classes is its own lecture — and neither does a
+      // deadline, which is not a class.
+      payload.chapter_id =
+        (!editingId && lastDay) || !takesTime(form.event_type) ? null : form.chapter_id || null
       try {
         if (editingId) {
           const updated = await coursesService.updateCourseEvent(

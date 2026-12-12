@@ -2071,7 +2071,7 @@
         "lesson": "Lesson",
         "lessonNone": "No lesson",
         "lessonUnavailable": "Deleted lesson",
-        "lessonHint": "The lesson will show this class by itself: the time, the meeting link, then the recording."
+        "lessonHint": "The lesson will show this class automatically: the time, the meeting link, then the recording."
       }
     },
     "toast": {

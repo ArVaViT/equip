@@ -48,6 +48,15 @@ def _as_utc_instant(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=UTC)
 
 
+def _blank_is_none(value: str | None) -> str | None:
+    """No lesson, however it is said. The form's «none» was ``""`` to one
+    route (create: falsy, so none) and an unknown lesson to the other
+    (update: 422); both now read it as ``None``."""
+    if value is None or not value.strip():
+        return None
+    return value
+
+
 def _known_time_zone(value: str | None) -> str | None:
     """An IANA zone the server can step a series in, or ``None``.
 
@@ -104,6 +113,7 @@ class CourseEventCreate(RequestModel):
 
     _event_date_utc = field_validator("event_date")(_as_utc_instant)
     _meeting_url = field_validator("meeting_url", "recording_url")(_validated_meeting_url)
+    _chapter_id = field_validator("chapter_id")(_blank_is_none)
 
 
 class CourseEventUpdate(RequestModel):
@@ -131,6 +141,7 @@ class CourseEventUpdate(RequestModel):
     _event_date_utc = field_validator("event_date")(_as_utc_instant)
     _meeting_url = field_validator("meeting_url", "recording_url")(_validated_meeting_url)
     _time_zone = field_validator("time_zone")(_known_time_zone)
+    _chapter_id = field_validator("chapter_id")(_blank_is_none)
 
 
 #: Which occurrences of a series an edit or a delete reaches.
