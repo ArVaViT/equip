@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { useState, type ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import { MotionConfig } from "motion/react"
@@ -239,6 +239,22 @@ describe("decideInitialStep", () => {
 })
 
 describe("FirstRunFlow", () => {
+  // The screens are their own chunk (``FirstRunScreens``), loaded the first
+  // time a step is shown — once per session, as in a browser. Loaded here
+  // once so every test below meets the dialog in its first frame; the wait
+  // itself, and the cover shown during it, are `FirstRunFlow.lazy.test.tsx`.
+  beforeAll(async () => {
+    const { unmount } = render(
+      <Wrapper>
+        <FirstRunFlow />
+      </Wrapper>,
+    )
+    await screen.findByRole("dialog")
+    unmount()
+    window.localStorage.clear()
+    vi.clearAllMocks()
+  })
+
   it("renders nothing when there is no signed-in user", () => {
     const { container } = render(
       <Wrapper user={null}>
