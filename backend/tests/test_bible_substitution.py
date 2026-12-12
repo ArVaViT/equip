@@ -364,8 +364,8 @@ def test_full_roundtrip_synodal_with_reference_inside():
 
 # NOTE (2026-08-13): tests below that drive `post_substitute` with
 # `target_locale="ru"` no longer expect the Synodal verse to be swapped in.
-# `synodal-ru.json` is misaligned — `romans.1.1` returns James, `jude.1.1`
-# returns Hebrews — so quoting it prints the wrong passage of Scripture to a
+# `synodal-ru.json` was misaligned — `romans.1.1` returned James, `jude.1.1`
+# Hebrews — until it was rebuilt by content (#990), so quoting it prints the wrong passage of Scripture to a
 # student. See `UNTRUSTED_QUOTE_LOCALES` in `substitution.py` and
 # `test_wrong_scripture_is_never_quoted.py`.
 #

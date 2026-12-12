@@ -90,7 +90,9 @@ def _plausible(ref: BibleRef) -> bool:
 def _verse(ref: BibleRef, locale: str) -> tuple[str | None, str]:
     """Same choice as ``canonical_for_display``, spelled out so the card can
     name the edition: the API's, then the King James file for English only.
-    The Russian file is misaligned (#990) and never shown."""
+    The Russian file is the Synodal text, not the edition Russian readers
+    are shown, so it is never shown here (it was also misaligned until #990
+    was rebuilt)."""
     text = fetch_verse(ref, locale) if locale in API_BIBLE_IDS else None  # type: ignore[arg-type]
     if text is None and locale == "en":
         return lookup(ref, "en"), "kjv"

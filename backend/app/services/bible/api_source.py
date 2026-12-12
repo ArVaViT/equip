@@ -69,7 +69,8 @@ API_BASE = "https://api.youversion.com/v1"
 #: product speaks is not the same thing as a Bible edition somebody chose.
 #: Locales whose bundled file may stand in when the API cannot answer.
 #: Only English qualifies: its file is complete and verified against the
-#: reference. Russian's is misaligned and would quote the wrong book;
+#: reference. Russian's is the Synodal text — misaligned until rebuilt
+#: (#990), and in any case not the edition Russian readers are shown;
 #: German and Ukrainian have no file at all.
 TRUSTED_BUNDLE_LOCALES: frozenset[str] = frozenset({"en"})
 
