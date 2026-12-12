@@ -194,11 +194,15 @@ export function useEventsSection(
         return
       }
       const timeZone = getDisplayTimeZone()
+      // Sent only when the teacher changed it, and then `null` when emptied
+      // (an absent key is "unchanged" to the server). Not sent otherwise:
+      // a class opened without a description and moved "for every class"
+      // would otherwise take every other class's description away with it.
+      const description = form.description.trim() || null
+      const descriptionChanged = !original || description !== (original.description?.trim() || null)
       const payload: CourseEventPayload = {
         title: form.title.trim(),
-        // `null` when emptied, like the links below: an absent key is
-        // "unchanged" to the server, so the old description stayed.
-        description: form.description.trim() || null,
+        ...(descriptionChanged ? { description } : {}),
         event_type: form.event_type,
         event_date: isoDate,
         // `null`, not `undefined`, when the field is empty: on an update

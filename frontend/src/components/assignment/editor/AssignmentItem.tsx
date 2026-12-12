@@ -9,9 +9,9 @@ import type { Assignment, AssignmentSubmission } from "@/types"
 import { AssignmentForm } from "./AssignmentForm"
 import { SubmissionGrader } from "./SubmissionGrader"
 import { RubricEditor } from "@/components/rubric/RubricEditor"
+import { assignmentUpdatePayload } from "./updatePayload"
 import {
   assignmentToFormState,
-  formStateToPayload,
   type AssignmentFormState,
 } from "./types"
 import { formatDateTimeZoned } from "@/i18n/format"
@@ -67,7 +67,7 @@ export function AssignmentItem({ assignment, courseId, onDelete, onUpdate }: Pro
     try {
       const updated = await coursesService.updateAssignment(
         assignment.id,
-        formStateToPayload(form),
+        assignmentUpdatePayload(form, assignment),
       )
       onUpdate(updated)
       setEditing(false)

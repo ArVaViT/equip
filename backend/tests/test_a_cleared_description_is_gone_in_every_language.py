@@ -211,3 +211,46 @@ def test_an_empty_title_is_still_refused(client: TestClient, db: Session, live: 
 
     assert resp.status_code == 422, resp.text
     assert [r.text for r in _rows(db, entity_type, eid, "title")] == ["Римлянам"]
+
+
+@pytest.fixture()
+def series(db: Session, live: _Live) -> list[str]:
+    """Three Saturdays of one series, each described in four languages."""
+    series_id = uuid.uuid4()
+    start = datetime.now(UTC) + timedelta(days=7)
+    events = [
+        CourseEvent(
+            course_id=live.course_id,
+            event_type="lecture",
+            event_date=start + timedelta(weeks=week),
+            series_id=series_id,
+            created_by=TEACHER_ID,
+        )
+        for week in range(3)
+    ]
+    db.add_all(events)
+    db.commit()
+    ids = [str(e.id) for e in events]
+    for eid in ids:
+        _seed_texts(db, "course_event", eid, live.course_id)
+    db.commit()
+    return ids
+
+
+@pytest.mark.parametrize(("scope", "reached"), [("all", {0, 1, 2}), ("following", {1, 2}), ("this", {1})])
+def test_clearing_reaches_the_classes_the_scope_reaches(
+    client: TestClient, db: Session, live: _Live, series: list[str], scope: str, reached: set[int]
+):
+    """The description goes from every class the edit applies to, and only
+    from those: "this class" leaves its neighbours' descriptions alone."""
+    resp = client.put(
+        f"/api/v1/courses/{live.course_id}/events/{series[1]}",
+        params={"scope": scope},
+        json={"description": None},
+    )
+
+    assert resp.status_code == 200, resp.text
+    for index, eid in enumerate(series):
+        expected = 0 if index in reached else 4
+        assert len(_rows(db, "course_event", eid, "description")) == expected, (scope, index)
+        assert len(_staged(db, "course_event", eid, "description")) == (0 if index in reached else 1)
