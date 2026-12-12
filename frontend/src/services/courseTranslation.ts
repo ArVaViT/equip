@@ -45,8 +45,10 @@ export interface TranslationGapSummary {
  * - `failed_permanent` — the pipeline gave up after its retries; an
  *   admin has to re-queue them.
  * - `translating` — the pipeline has simply not got there yet.
+ * - `draft` — a draft with gaps and no job. Drafts are not translated on
+ *   their own; nothing moves until the teacher asks or publishes.
  */
-export type TranslationStuckReason = "needs_review" | "failed_permanent" | "translating"
+export type TranslationStuckReason = "needs_review" | "failed_permanent" | "translating" | "draft"
 
 export interface CourseTranslationProgress {
   course_id: string

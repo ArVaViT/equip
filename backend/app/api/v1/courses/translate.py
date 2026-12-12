@@ -19,6 +19,7 @@ from app.api.dependencies import assert_course_owner, require_teacher
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.errors import ErrorCode, equip_error
+from app.models.course import CourseStatus
 from app.schemas.course import (
     CourseTranslationProgress,
     CourseTranslationResponse,
@@ -145,7 +146,15 @@ def read_translation_progress(
 
     completeness = course_translation_completeness(db, course)
     held = staged_status_for_course(db, course)
+    stuck_reason: Literal["needs_review", "failed_permanent", "translating", "draft"] | None
     stuck_reason, stuck_count = _why_not_whole(completeness)
+    job_pending = has_pending_job(db, str(course.id))
+    # A draft is left alone by the pipeline (pipeline_hooks: only a draft is
+    # left alone), so with no job for it the gaps are not "translating" —
+    # nothing will move until the teacher presses "Translate now" or
+    # publishes. Saying "translating" here read as a wait without end.
+    if stuck_reason == "translating" and course.status == CourseStatus.DRAFT and not job_pending:
+        stuck_reason = "draft"
 
     return CourseTranslationProgress(
         course_id=str(course.id),
@@ -174,7 +183,7 @@ def read_translation_progress(
         enabled=is_translation_enabled(),
         stuck_reason=stuck_reason,
         stuck_count=stuck_count,
-        job_pending=has_pending_job(db, str(course.id)),
+        job_pending=job_pending,
     )
 
 

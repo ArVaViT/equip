@@ -107,6 +107,18 @@ describe("CourseTranslationCard — is anything going to happen?", () => {
     )
   })
 
+  it("reads the server's own word for a draft nobody has asked to translate", () => {
+    // `draft` is what the server answers for a draft with gaps and no job;
+    // it used to answer `translating`, which read as a wait without end.
+    renderCard(makeProgress({ job_pending: false, stuck_reason: "draft", status: "draft" }), {
+      status: "draft",
+    })
+    expect(screen.getByTestId("translation-reason")).toHaveTextContent(
+      "A draft is not translated on its own",
+    )
+    expect(screen.getByText("Translate now")).toBeInTheDocument()
+  })
+
   // The sentence used to send the teacher to «Подготовить к публикации» —
   // a button renamed to «Перевести сейчас» long before, so the card pointed
   // at a button that was not on the screen. Every language names the button
