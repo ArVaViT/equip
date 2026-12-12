@@ -11,12 +11,16 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.core import sanitize as sanitize_mod
-from app.core.sanitize import looks_like_markup, sanitize_rich_or_plain
+from app.core.sanitize import looks_like_markup, rich_or_plain_as_text, sanitize_rich_or_plain
 from app.models.assignment import Assignment
+from app.services.calendar_ical import render_calendar
+from app.services.calendar_service import build_calendar_events
+from app.services.content_versions.write import record_human_version
 from app.services.translation.registry import REGISTRY, entity_field_specs
 from app.services.translation.staged_pipeline import _content_kind_of
 from tests.test_progress_and_assignments import _seed_course_graph
@@ -24,6 +28,8 @@ from tests.test_progress_and_assignments import _seed_course_graph
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session
+
+    from app.models.user import User
 
 _FRONTEND_PLAIN_TEXT = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "plainText.ts"
 
@@ -150,3 +156,65 @@ class TestBriefIsTranslatedByWhatItIs:
         assert _content_kind_of("assignment", "description", "Прочитайте") == "plain"
         # Other prose fields are unchanged.
         assert _content_kind_of("course_event", "description", "<p>x</p>") == "plain"
+
+
+class TestBothSidesCallTheSameTextsHtml:
+    """Equal pattern text is not equal meaning: Python's ``\\b`` and
+    IGNORECASE are Unicode-aware, JavaScript's are ASCII. These are the
+    cases where the two used to part ways."""
+
+    def test_a_tag_name_running_into_a_letter_is_not_a_tag(self) -> None:
+        # JS: «я» is not a word character, so ``\b`` after ``p`` holds there.
+        # Both must agree it is HTML, so the server cleans what the reader renders.
+        sneaky = "<pя><img src=x onerror=alert(1)></pя>"
+        assert looks_like_markup(sneaky)
+        assert "onerror" not in sanitize_rich_or_plain(sneaky)
+
+    def test_long_s_does_not_fold_to_s(self) -> None:
+        # Python IGNORECASE folds the long s (U+017F) to «s»; JS /i without /u does not.
+        assert not looks_like_markup("<\u017fpan>")
+
+
+class TestTheCalendarShowsTheBriefAsText:
+    """A calendar card, the .ics download and the iCal feed show text; a
+    brief in HTML reached them with its tags (review, 2026-12-11)."""
+
+    def test_html_becomes_lines_with_addresses(self) -> None:
+        html = (
+            '<h2>Задание</h2><p>Откройте <a href="https://historyglobe.org/map">глобус</a>.</p>'
+            "<ul><li><p>Первое</p></li><li><p>Второе &amp; третье</p></li></ul>"
+        )
+        url = "https://historyglobe.org/map"
+        expected = ["Задание", "Откройте глобус (" + url + ").", "• Первое", "• Второе & третье"]
+        assert rich_or_plain_as_text(html) == "\n".join(expected)
+
+    def test_plain_text_is_untouched(self) -> None:
+        text = "Прочитайте Рим 8.\n\n2 < 3"
+        assert rich_or_plain_as_text(text) == text
+        assert rich_or_plain_as_text(None) is None
+
+    def test_deadline_and_ical_carry_text_not_tags(self, db: Session, teacher: User, student: User) -> None:
+        course, _mod, chapter = _seed_course_graph(db)
+        assignment = Assignment(
+            id=uuid.uuid4(), chapter_id=chapter.id, max_score=10, due_date=datetime.now(UTC) + timedelta(days=3)
+        )
+        db.add(assignment)
+        db.flush()
+        record_human_version(
+            db,
+            entity_type="assignment",
+            entity_id=str(assignment.id),
+            field="description",
+            locale="ru",
+            text='<p>Откройте <a href="https://historyglobe.org">глобус</a></p><ul><li><p>Прочитайте</p></li></ul>',
+        )
+        db.commit()
+        (event,) = [
+            e
+            for e in build_calendar_events(db, user=student, course_id=course.id, display_locale="ru")
+            if e.source == "assignment_deadline"
+        ]
+        assert event.description == "Откройте глобус (https://historyglobe.org)\n• Прочитайте"
+        feed = render_calendar([event], locale="ru")
+        assert "<p>" not in feed
+        assert "<a " not in feed

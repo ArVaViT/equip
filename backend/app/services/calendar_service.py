@@ -12,6 +12,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.core.i18n import t
+from app.core.sanitize import rich_or_plain_as_text
 from app.models.assignment import Assignment
 from app.models.course import Chapter, Course, Module
 from app.models.course_event import CourseEvent
@@ -309,7 +310,9 @@ def build_calendar_events(
             # resolver does not cover — so a German student's calendar
             # listed Russian assignment names.
             asg_title = asg_rows_by_pair_locale.get((aid, "title", display_locale)) or ""
-            asg_description = asg_rows_by_pair_locale.get((aid, "description", display_locale))
+            # The brief is lesson HTML now; a calendar shows text (the card,
+            # the .ics download and the iCal feed all read this field).
+            asg_description = rich_or_plain_as_text(asg_rows_by_pair_locale.get((aid, "description", display_locale)))
             events.append(
                 CalendarEvent(
                     id=f"assignment-{a.id}",
