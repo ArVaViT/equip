@@ -80,11 +80,22 @@ class TestAPartOfAVerseIsLeftToTheTranslator:
         ]
 
 
+#: Lesson 08's shape: the passage named once in a heading, every
+#: quotation after it cited by bare numbers, and the remark about 10:48
+#: in a toggle below — whose first sentence names the verse and whose
+#: later sentences carry the text-critical words.
+_HEADING = "<h2>Дух сходит на язычников (Деяния 10:44–48)</h2>"
 _PARAGRAPH_ABOUT_10_48 = (
     "<details><summary>О тексте: 10:48</summary>"
     "<p>В 10:48 Синодальный читает «во имя Иисуса Христа». Так читают и критическое греческое "
     "издание, и славянский текст. Византийский текст и Textus Receptus читают «во имя Господа».</p>"
     "</details>"
+)
+_QUOTING_10_48_BARE = (
+    "<p>«И велел им креститься во имя Иисуса Христа. Потом они просили его пробыть у них несколько дней» (10:48).</p>"
+)
+_QUOTING_10_47_BARE = (
+    "<p>«Кто может запретить креститься водою тем, которые, как и мы, получили Святого Духа?» (10:47).</p>"
 )
 _QUOTING_10_48 = (
     "<p>«И велел им креститься во имя Иисуса Христа. Потом они просили его пробыть у них "
@@ -94,18 +105,51 @@ _QUOTING_10_48 = (
 
 class TestAVerseWhoseReadingTheLessonDiscusses:
     def test_is_substituted_where_nobody_discusses_it(self) -> None:
-        assert _refs(_QUOTING_10_48) == [BibleRef("acts", 10, 48)]
+        assert _refs(_HEADING + _QUOTING_10_48_BARE) == [BibleRef("acts", 10, 48)]
 
     def test_is_left_in_the_authors_words_where_the_lesson_does(self) -> None:
-        # The remark sits in a toggle below the quotation, as in lesson 08.
-        assert _refs(_QUOTING_10_48 + _PARAGRAPH_ABOUT_10_48) == []
+        assert _refs(_HEADING + _QUOTING_10_48_BARE + _PARAGRAPH_ABOUT_10_48) == []
+
+    def test_a_remark_naming_the_book_reaches_a_quotation_naming_it(self) -> None:
+        remark = "<p>В Деян. 10:48 византийские рукописи читают «во имя Господа».</p>"
+        assert _refs(_QUOTING_10_48 + remark) == []
 
     def test_only_that_verse(self) -> None:
-        html = (
-            _QUOTING_10_48 + "<p>«Кто может запретить креститься водою тем, которые, как и мы, получили Святого Духа?» "
-            "(Деян. 10:47).</p>" + _PARAGRAPH_ABOUT_10_48
-        )
+        html = _HEADING + _QUOTING_10_48_BARE + _QUOTING_10_47_BARE + _PARAGRAPH_ABOUT_10_48
         assert _refs(html) == [BibleRef("acts", 10, 47)]
+
+
+class TestWhatIsNotARemarkAboutAReading:
+    """The first cut declined 23 whole verses in the course, ten of them
+    for no reason a reader would recognise."""
+
+    def test_the_translators_wording_is_not_a_reading(self) -> None:
+        # «Синодальный», «курсив»: a translator's choice, not a manuscript's.
+        remark = "<p>В 10:47 Синодальный набрал «как и мы» курсивом.</p>"
+        assert _refs(_HEADING + _QUOTING_10_47_BARE + remark) == [BibleRef("acts", 10, 47)]
+
+    def test_a_verse_mentioned_beside_a_remark_is_not_its_subject(self) -> None:
+        # Lesson 08: the remark is about 10:30; 10:47 is named in the
+        # sentence before, which carries no text-critical word.
+        remark = (
+            "<p>Те же слова стоят в пересказе Петра (10:47), так что смысл не теряется. "
+            "Слова «я постился» в 10:30 есть в византийском тексте, но их нет в древнейших рукописях.</p>"
+        )
+        assert _refs(_HEADING + _QUOTING_10_47_BARE + remark) == [BibleRef("acts", 10, 47)]
+
+    def test_a_bare_number_is_not_every_book_with_that_verse(self) -> None:
+        # Lesson 01: a remark on Acts 1:3 by bare number declined Luke 1:3,
+        # quoted with its book a few paragraphs away.
+        luke = (
+            "<p>«то рассудилось и мне, по тщательном исследовании всего сначала, по порядку описать тебе, "
+            "достопочтенный Феофил» (Лк. 1:3).</p>"
+        )
+        remark = "<p>В 1:3 древнейшие рукописи читают иначе.</p>"
+        assert _refs(_HEADING + luke + remark) == [BibleRef("luke", 1, 3)]
+
+    def test_a_span_of_chapters_and_a_percentage_are_not_verses(self) -> None:
+        remark = "<p>Рукописи делят книгу на части 10:1–10:47; разночтений здесь 10,47%.</p>"
+        assert _refs(_HEADING + _QUOTING_10_47_BARE + remark) == [BibleRef("acts", 10, 47)]
 
 
 class TestOneEnglishEdition:
@@ -151,3 +195,22 @@ class TestAPsalmCitedInTheSynodalNumbering:
         assert "leave my soul in hell" in english
         assert "16:10" in english
         assert "15:10" not in english
+
+
+class TestTheDailyChallengeQuotesOneEdition:
+    """The generator is handed the edition the reader is shown, by the same rule."""
+
+    def test_a_refused_verse_is_not_fetched_from_the_file(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from app.services.daily_challenge import orchestrator
+
+        monkeypatch.setenv("YOUVERSION_API_KEY", "test-key")
+        monkeypatch.setattr(sub, "fetch_verse", lambda ref, locale: None)  # 429
+        en, _ru = orchestrator._fetch_canonical_texts("Acts", 10, 48, 48)
+        assert en is None
+
+    def test_without_a_key_the_file_still_answers(self) -> None:
+        from app.services.daily_challenge import orchestrator
+
+        en, _ru = orchestrator._fetch_canonical_texts("Acts", 10, 48, 48)
+        assert en is not None
+        assert "baptized" in en

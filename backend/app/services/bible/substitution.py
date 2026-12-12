@@ -565,52 +565,88 @@ def _comparable(wording: str) -> str:
 
 
 #: Words that say a passage is being discussed as a *reading* — what one
-#: edition or manuscript has and another does not — in the languages
-#: lessons are written in. See ``_readings_under_discussion``.
+#: manuscript or printed Greek text has and another does not — in the
+#: languages lessons are written in. See ``_readings_under_discussion``.
+#:
+#: Text-critical words only. «Синодальный», «курсив», *KJV* were here in
+#: the first cut and fired in 68 paragraphs of the Acts course, nearly
+#: every «📖 Текст» note, because those talk about how a *translator*
+#: worded a verse — a choice the target edition makes its own way and
+#: the model can carry over — not about which words the verse has.
 _TEXTUAL_DISCUSSION: Final = re.compile(
-    r"синодальн|рукопис|textus\s+receptus|критическ\w*\s+(?:текст|издани)|византийск\w*\s+текст"
-    r"|разночтен|різночитан|курсив"
-    r"|manuscript|critical\s+text|king\s+james|\bkjv\b|byzantine\s+text|variant\s+reading"
+    r"рукопис|textus\s+receptus|критическ\w*(?:\s+\w+)?\s+(?:текст|издани)"
+    r"|византийск\w*\s+(?:текст|тип)|александрийск\w*\s+(?:текст|тип)|разночтен|різночитан"
+    r"|manuscript|critical\s+text|byzantine\s+text|alexandrian\s+text|\bvariants?\b"
     r"|handschrift|lesart|textkriti",
     re.IGNORECASE,
 )
 
 #: Where one stretch of reading ends: a paragraph, an item, a cell, a
-#: heading, a toggle's summary. A remark about a verse's reading is about
-#: the verses it names in the same stretch, and no further.
+#: heading, a toggle's summary.
 _READING_STRETCH_BOUNDARY: Final = re.compile(
     r"</?(?:p|li|td|th|tr|summary|details|h[1-6]|blockquote|div|ul|ol|table|dd|dt)\b[^>]*>",
     re.IGNORECASE,
 )
 
+#: Where a sentence ends inside a stretch.
+_SENTENCE_END: Final = re.compile(r"(?<=[.!?…])\s+(?=[^\W\d_]|[«\"„(<])")
 
+#: A chapter:verse written anywhere, parenthesised or not — «В 10:48
+#: Синодальный читает…» is how such a remark is written. Not a span of
+#: chapters (``1:1–6:7``), which ``_CHAPTER_SPAN`` blanks first, and not
+#: a decimal (``8,5%``).
 _ANY_CHAPTER_VERSE: Final = re.compile(
-    r"(?<!\d)(?P<chapter>\d{1,3})[:,](?P<start>\d{1,3})(?:\s*[-–—]\s*(?P<end>\d{1,3}))?(?!\d)"
+    r"(?<![\d.,:])(?P<chapter>\d{1,3})[:,](?P<start>\d{1,3})(?:\s*[-–—]\s*(?P<end>\d{1,3}))?(?![\d%]|\s*%|[:,]\d)"
 )
+_CHAPTER_SPAN: Final = re.compile(r"\d{1,3}[:,]\d{1,3}\s*[-–—]\s*\d{1,3}[:,]\d{1,3}")
 
 
 @dataclass(frozen=True, slots=True)
 class _Disputed:
-    """Verses a document discusses as readings, as the author numbered
-    them. ``named`` holds ``(book, chapter, verse)``; ``bare`` holds
-    ``(chapter, verse)`` cited without a book, which is matched against
-    every book — a lesson that discusses ``10:48`` on a page about Acts
-    is discussing Acts 10:48, and declining one substitution too many is
-    the safe side to err on."""
+    """Verses a document discusses as readings. ``named`` holds
+    ``(book, chapter, verse)`` the remark cites with its book; ``bare``
+    holds ``(chapter, verse)`` it cites without one («В 10:48 Синодальный
+    читает…»).
+
+    A bare number is matched only against a quotation that is itself
+    cited bare. Both then lean on the same unnamed book — the lesson's —
+    and neither is stretched over every book the Bible has, which is how
+    the first cut declined Luke 1:3–4 for a remark about Acts."""
 
     named: frozenset[tuple[str, int, int]] = frozenset()
     bare: frozenset[tuple[int, int]] = frozenset()
 
-    def covers(self, ref: BibleRef) -> bool:
+    def covers(self, ref: BibleRef, *, cited_bare: bool) -> bool:
         for verse in range(ref.verse_start, (ref.verse_end or ref.verse_start) + 1):
-            if (ref.book, ref.chapter, verse) in self.named or (ref.chapter, verse) in self.bare:
+            if (ref.book, ref.chapter, verse) in self.named:
+                return True
+            if cited_bare and (ref.chapter, verse) in self.bare:
                 return True
         return False
 
 
+def _verses_named(sentence: str, source_locale: LocaleCode) -> tuple[set[tuple[str, int, int]], set[tuple[int, int]]]:
+    """Every verse ``sentence`` names: with a book, and without one."""
+    named: set[tuple[str, int, int]] = set()
+    bare: set[tuple[int, int]] = set()
+    parsed_refs = parse_references(sentence, source_locale)
+    for parsed in parsed_refs:
+        ref = parsed.ref
+        named.update((ref.book, ref.chapter, v) for v in range(ref.verse_start, (ref.verse_end or ref.verse_start) + 1))
+    masked = _CHAPTER_SPAN.sub(lambda m: " " * len(m.group(0)), sentence)
+    for parsed in parsed_refs:
+        start, end = parsed.span
+        masked = masked[:start] + " " * (end - start) + masked[end:]
+    for loose in _ANY_CHAPTER_VERSE.finditer(masked):
+        start = int(loose.group("start"))
+        end = max(start, int(loose.group("end") or start))
+        bare.update((int(loose.group("chapter")), v) for v in range(start, end + 1))
+    return named, bare
+
+
 def _readings_under_discussion(html: str, source_locale: LocaleCode) -> _Disputed:
-    """Every verse ``html`` names in the same paragraph as a remark about
-    its reading — the edition's wording, a manuscript, a variant.
+    """Every verse ``html`` discusses as a reading — what one manuscript
+    or printed Greek text has and another does not.
 
     Such a verse is not substituted, anywhere in the document. A lesson
     that says "the Synodal reads «во имя Иисуса Христа» in 10:48, as does
@@ -623,31 +659,29 @@ def _readings_under_discussion(html: str, source_locale: LocaleCode) -> _Dispute
     model then translates the author's own quotation, literally (rule 2c
     of the prompt), and the lesson's discussion still has its subject.
 
-    Deliberately coarse. The remark and the quotation are usually in
-    different paragraphs — a toggle titled «О тексте» several screens
-    below — so this works over the whole document and remembers verses,
-    not places. A false positive costs one verse the edition's wording;
-    a false negative is a lesson contradicting itself.
+    The remark is about the verses its own sentence names; a sentence
+    that names none («Так читают и критическое греческое издание…») is
+    about the verses of the nearest sentence before it in the same
+    paragraph that does. A verse merely mentioned elsewhere in such a
+    paragraph — «те же слова стоят в пересказе Петра (11:14)» — is not
+    under discussion. The remark and the quotation are usually far apart
+    (a toggle titled «О тексте» several screens below), so verses, not
+    places, are remembered for the whole document.
     """
     named: set[tuple[str, int, int]] = set()
     bare: set[tuple[int, int]] = set()
     for stretch in _READING_STRETCH_BOUNDARY.split(html):
         if not _TEXTUAL_DISCUSSION.search(stretch):
             continue
-        for parsed in parse_references(stretch, source_locale):
-            ref = parsed.ref
-            named.update(
-                (ref.book, ref.chapter, verse)
-                for verse in range(ref.verse_start, (ref.verse_end or ref.verse_start) + 1)
-            )
-        # Any chapter:verse at all, parenthesised or not: «В 10:48
-        # Синодальный читает…» is how such a remark is written, and a
-        # time of day mistaken for a verse here only declines a
-        # substitution.
-        for loose in _ANY_CHAPTER_VERSE.finditer(stretch):
-            start = int(loose.group("start"))
-            end = int(loose.group("end") or start)
-            bare.update((int(loose.group("chapter")), verse) for verse in range(start, max(start, end) + 1))
+        last: tuple[set[tuple[str, int, int]], set[tuple[int, int]]] = (set(), set())
+        for sentence in _SENTENCE_END.split(stretch):
+            verses = _verses_named(sentence, source_locale)
+            if _TEXTUAL_DISCUSSION.search(sentence):
+                chosen = verses if (verses[0] or verses[1]) else last
+                named |= chosen[0]
+                bare |= chosen[1]
+            if verses[0] or verses[1]:
+                last = verses
     return _Disputed(named=frozenset(named), bare=frozenset(bare))
 
 
@@ -657,6 +691,8 @@ def _first_verse_these_words_are(
     source_locale: LocaleCode,
     threshold: float,
     disputed: _Disputed | None = None,
+    *,
+    cited_bare: bool = False,
 ) -> BibleRef | None:
     """The first of ``candidates`` whose canonical text is the same span
     of words as ``author_text``, or ``None``.
@@ -711,7 +747,7 @@ def _first_verse_these_words_are(
     already recognises needs nothing from the network.
     """
     for cited in candidates:
-        if disputed is not None and disputed.covers(cited):
+        if disputed is not None and disputed.covers(cited, cited_bare=cited_bare):
             logger.info("scripture_reading_under_discussion ref=%s locale=%s", cited, source_locale)
             continue
         for ref in as_reference_numbering(cited, source_locale):
@@ -1340,7 +1376,9 @@ def pre_substitute(
         if not author_text:
             continue
 
-        ref = _first_verse_these_words_are(author_text, candidate_refs, source_locale, _SIMILARITY_THRESHOLD, disputed)
+        ref = _first_verse_these_words_are(
+            author_text, candidate_refs, source_locale, _SIMILARITY_THRESHOLD, disputed, cited_bare=not book_named
+        )
         if ref is None:
             continue
 
@@ -1541,6 +1579,7 @@ def _substitute_inline_quotes(
                 source_locale,
                 _INLINE_SIMILARITY_THRESHOLD,
                 disputed,
+                cited_bare=not parsed.book_named,
             )
             if matched is None:
                 continue
