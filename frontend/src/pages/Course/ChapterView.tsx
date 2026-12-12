@@ -44,7 +44,10 @@ import {
 // animation library), a reading lesson's own load went from 85 KB to 41 KB
 // gzip on 2026-10-01. A test adds its 8 KB, and the library, when it is shown.
 const QuizTaker = lazy(() => import("@/components/quiz/QuizTaker"))
-import AssignmentPanel from "@/components/assignment/AssignmentPanel"
+// Same reasoning for an assignment: its form, the file picker and the
+// declaration were parsed on every reading lesson, which has none. On a slow
+// phone every kilobyte of script is paid for again in parse time.
+const AssignmentPanel = lazy(() => import("@/components/assignment/AssignmentPanel"))
 import { PressFeedback } from "@/components/motion/PressFeedback"
 import {
   CHAPTER_TYPE_LABEL_KEYS,
@@ -233,13 +236,15 @@ const BlockRenderer = memo(function BlockRenderer({
 
     case "assignment":
       return block.assignment_id ? (
-        <AssignmentPanel
-          courseId={courseId}
-          chapterId={block.chapter_id}
-          assignmentId={block.assignment_id}
-          onSubmitted={onProgressChanged}
-          onCountLoaded={onAssignmentCountLoaded}
-        />
+        <Suspense fallback={<PageSpinner variant="section" />}>
+          <AssignmentPanel
+            courseId={courseId}
+            chapterId={block.chapter_id}
+            assignmentId={block.assignment_id}
+            onSubmitted={onProgressChanged}
+            onCountLoaded={onAssignmentCountLoaded}
+          />
+        </Suspense>
       ) : null
 
     case "file":
@@ -1027,13 +1032,15 @@ export default function ChapterView() {
         )}
 
         {chapterType === "assignment" && (
-          <AssignmentPanel
-            courseId={courseId}
-            chapterId={chapter.id}
-            pageTitle={orNotTranslated(t, chapter.title)}
-            onSubmitted={refreshCompletion}
-            onCountLoaded={handleAssignmentCountLoaded}
-          />
+          <Suspense fallback={<PageSpinner variant="section" />}>
+            <AssignmentPanel
+              courseId={courseId}
+              chapterId={chapter.id}
+              pageTitle={orNotTranslated(t, chapter.title)}
+              onSubmitted={refreshCompletion}
+              onCountLoaded={handleAssignmentCountLoaded}
+            />
+          </Suspense>
         )}
       </div>
 

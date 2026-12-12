@@ -78,7 +78,9 @@ const BUDGETS_GZIP_KB = {
   config: 19, // i18next config + bundled namespaces.
   // 2026-10-19: 14.0 → 14.5 kB with the lesson-note draft and the lost-response
   // check after a submission (fix/error-paths).
-  ChapterView: 16, // student chapter render (DOMPurify + i18n).
+  // 2026-12-11: 16 → 13 kB. AssignmentPanel loads only with an assignment
+  // (15.1 → 11.2 kB), as QuizTaker already did with a test.
+  ChapterView: 13, // student chapter render (DOMPurify + i18n).
 };
 
 async function gzipSizeKb(path) {
