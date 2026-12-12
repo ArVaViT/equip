@@ -345,6 +345,35 @@ def sanitize_multiline_text(value: str) -> str:
     return "\n".join(out).strip()
 
 
+# The tags that make a text HTML rather than text with a ``<`` in it. The
+# same list as ``MARKUP`` in ``frontend/src/lib/plainText.ts``: the reader
+# renders a text as HTML exactly when this matches, so the server cleans
+# exactly those. ``test_rich_or_plain_matches_the_reader`` keeps them equal.
+_MARKUP_RE = re.compile(
+    r"</?(?:p|br|div|span|strong|em|b|i|u|a|ul|ol|li|h[1-6]|blockquote)\b[^>]*>",
+    re.IGNORECASE,
+)
+
+
+def looks_like_markup(value: str) -> bool:
+    """Is this text HTML, by the rule the reader uses to decide?"""
+    return bool(_MARKUP_RE.search(value))
+
+
+def sanitize_rich_or_plain(value: str) -> str:
+    """A text that is either lesson-editor HTML or plain text from before
+    the editor — an assignment's brief.
+
+    HTML goes through ``sanitize_string``, as a lesson block does. Plain
+    text is left exactly as typed: the reader shows it as text (escaped,
+    never ``innerHTML``), and bleach would turn its ``&`` into ``&amp;``
+    — see ``sanitize_multiline_text`` for what that did to a Zoom link.
+    """
+    if not value or not looks_like_markup(value):
+        return value
+    return sanitize_string(value)
+
+
 def strip_tags(html: str) -> str:
     """Return the text content of ``html``, with tags replaced by spaces.
 

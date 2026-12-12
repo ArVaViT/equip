@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _content_kind_of(entity_type: str, field: str) -> ContentKind:
+def _content_kind_of(entity_type: str, field: str, text: str) -> ContentKind:
     """The prompt nuance this field is translated with.
 
     Read from the same registry the live path uses, so a quiz option
@@ -51,7 +51,7 @@ def _content_kind_of(entity_type: str, field: str) -> ContentKind:
     if reg is not None:
         for spec in reg.fields:
             if spec.name == field:
-                return spec.content_kind
+                return spec.kind_for(text)
     return "plain"
 
 
@@ -94,7 +94,7 @@ def translate_staged_edits(
                 TranslationFieldSpec(
                     field=cast("TranslationField", field),
                     text=text,
-                    content_kind=_content_kind_of(entity_type, field),
+                    content_kind=_content_kind_of(entity_type, field, text),
                     source_locale=locale,
                 )
             ],

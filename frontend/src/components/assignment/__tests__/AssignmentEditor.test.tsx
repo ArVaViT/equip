@@ -15,7 +15,11 @@ vi.mock("@/services/courses", () => ({
   },
 }))
 vi.mock("@/lib/toast", () => ({ toast: vi.fn() }))
-vi.mock("@/components/ui/alert-dialog", () => ({ useConfirm: () => vi.fn().mockResolvedValue(true) }))
+// The brief is written in the lesson editor, whose link button asks through ``usePrompt``.
+vi.mock("@/components/ui/alert-dialog", () => ({
+  useConfirm: () => vi.fn().mockResolvedValue(true),
+  usePrompt: () => vi.fn().mockResolvedValue(null),
+}))
 
 import AssignmentEditor from "../AssignmentEditor"
 

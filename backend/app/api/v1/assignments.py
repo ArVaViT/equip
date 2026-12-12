@@ -18,6 +18,7 @@ from app.core.database import get_db
 from app.core.errors import ErrorCode, equip_error
 from app.core.http import get_client_ip
 from app.core.metrics import increment
+from app.core.sanitize import sanitize_rich_or_plain
 from app.models.assignment import Assignment, AssignmentSubmission
 from app.models.chapter_progress import ChapterProgress
 from app.models.course import Course
@@ -181,6 +182,10 @@ def create_assignment(
     payload = data.model_dump()
     title = payload.pop("title")
     description = payload.pop("description", None)
+    # The brief is rendered as HTML (the lesson renderer) when it is HTML;
+    # cleaned here as a lesson block is, in case it did not come from the editor.
+    if description:
+        description = sanitize_rich_or_plain(description)
     assignment = Assignment(**payload)
     db.add(assignment)
     db.flush()
@@ -216,7 +221,8 @@ def update_assignment(
     if "title" in patch:
         text_patch["title"] = patch.pop("title")
     if "description" in patch:
-        text_patch["description"] = patch.pop("description")
+        description = patch.pop("description")
+        text_patch["description"] = sanitize_rich_or_plain(description) if description else description
     for field, value in patch.items():
         setattr(assignment, field, value)
     # With a rubric attached the maximum is the rubric's total, and only the

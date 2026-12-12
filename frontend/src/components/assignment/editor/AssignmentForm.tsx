@@ -2,7 +2,8 @@ import { useTranslation } from "react-i18next"
 import { DateTimePicker } from "@/components/ui/datetime-picker"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
+import RichTextEditor from "@/components/editor/RichTextEditor"
+import { briefAsHtml } from "@/lib/richText"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Loader2, Save, X } from "lucide-react"
@@ -51,15 +52,19 @@ export function AssignmentForm({ value, onChange, onSubmit, onCancel, submitting
           />
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs" htmlFor="assignment-description">
+          <Label className="text-xs" id="assignment-description-label">
             {t("assignmentEditor.form.description")}
           </Label>
-          <Textarea
-            id="assignment-description"
-            value={value.description}
-            onChange={(e) => patch({ description: e.target.value })}
+          {/* The lesson editor, trimmed to what a brief needs: headings,
+              lists and links that the student sees as written. A brief
+              from before it was plain text; it opens as the paragraphs it
+              was typed in, and is stored unchanged unless it is edited. */}
+          <RichTextEditor
+            variant="basic"
+            labelledBy="assignment-description-label"
+            content={briefAsHtml(value.description)}
+            onChange={(html) => patch({ description: html })}
             placeholder={t("assignmentEditor.form.descriptionPlaceholder")}
-            fieldSize="sm"
           />
         </div>
         <div className="flex gap-3">

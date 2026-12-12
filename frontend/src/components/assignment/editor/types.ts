@@ -1,5 +1,6 @@
 import type { Assignment } from "@/types"
 import { isoToLocalInput, localInputToIso } from "@/i18n/format"
+import { isBlankBrief } from "@/lib/richText"
 
 export interface AssignmentFormState {
   title: string
@@ -35,7 +36,8 @@ export function assignmentToFormState(a: Assignment): AssignmentFormState {
 export function formStateToPayload(form: AssignmentFormState) {
   return {
     title: form.title.trim(),
-    description: form.description.trim() || null,
+    // An emptied editor still holds ``<p></p>``: that clears the brief.
+    description: isBlankBrief(form.description) ? null : form.description.trim(),
     max_score: form.maxScore,
     due_date: localInputToIso(form.dueDate),
   }

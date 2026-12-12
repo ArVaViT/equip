@@ -29,6 +29,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
+from app.core.sanitize import looks_like_markup
 from app.models.announcement import Announcement
 from app.models.assignment import Assignment
 from app.models.chapter_block import ChapterBlock
@@ -79,10 +80,22 @@ class FieldSpec:
     name: TranslationField
     content_kind: ContentKind
     model_attr: str | None = None
+    #: The field holds lesson-editor HTML or, written before the editor,
+    #: plain text. HTML is translated as ``html`` — as a lesson block is,
+    #: cut into pieces when it is long — and plain text as ``content_kind``,
+    #: so an old text is not asked for as markup it never had. Decided by
+    #: the reader's own rule (``looks_like_markup``).
+    html_when_marked: bool = False
 
     @property
     def attr(self) -> str:
         return self.model_attr or self.name
+
+    def kind_for(self, text: str) -> ContentKind:
+        """The kind this particular text is translated as."""
+        if self.html_when_marked and looks_like_markup(text):
+            return "html"
+        return self.content_kind
 
 
 @dataclass(frozen=True, slots=True)
@@ -435,7 +448,9 @@ REGISTRY: dict[EntityType, EntityRegistration] = {
     ),
     "assignment": EntityRegistration(
         entity_type="assignment",
-        fields=(FieldSpec("title", "title"), FieldSpec("description", "plain")),
+        # The brief is written in the lesson editor (HTML); briefs from
+        # before it are plain text and stay so.
+        fields=(FieldSpec("title", "title"), FieldSpec("description", "plain", html_when_marked=True)),
         resolve_course=_resolve_course_via_chapter,
         build_context=lambda _a, c: f"Assignment in course «{c.title}»",
     ),
@@ -727,7 +742,7 @@ def entity_field_specs(
             TranslationFieldSpec(
                 field=fs.name,
                 text=text,
-                content_kind=fs.content_kind,
+                content_kind=fs.kind_for(str(text)),
                 source_locale=field_source,
             )
         )

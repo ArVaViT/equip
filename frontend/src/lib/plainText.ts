@@ -8,8 +8,12 @@
  * only changes what a reader sees: paragraphs and line breaks become new
  * lines, every other tag goes. Nothing is rendered as HTML, so nothing in the
  * text can run.
+ *
+ * Briefs are written in the lesson editor now and shown as lesson HTML
+ * (``lib/richText.ts``); this stays for the places that show a brief as a
+ * line of text — the teacher's list and the marking queue.
  */
-const MARKUP = /<\/?(?:p|br|div|span|strong|em|b|i|u|a|ul|ol|li|h[1-6]|blockquote)\b[^>]*>/i
+export const MARKUP = /<\/?(?:p|br|div|span|strong|em|b|i|u|a|ul|ol|li|h[1-6]|blockquote)\b[^>]*>/i
 
 export function asPlainText(text: string): string {
   if (!MARKUP.test(text)) return text
