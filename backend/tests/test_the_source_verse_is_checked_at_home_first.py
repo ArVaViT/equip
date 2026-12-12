@@ -22,6 +22,7 @@ import httpx
 import pytest
 
 from app.services.bible import api_source
+from app.services.bible.references import BibleRef
 from app.services.bible.substitution import post_substitute, pre_substitute
 from app.services.translation.gemini import _verses_not_yet_had
 
@@ -134,7 +135,12 @@ def test_a_real_lesson_asks_nothing_in_russian_and_gets_its_ukrainian_verses(pub
     # Ukrainian verses in 23 lessons of 23.
     markered, subs = pre_substitute(LESSON_8_FRAGMENT, "ru")
 
-    assert len(subs) >= 5, "the lesson's quotations are still recognised"
+    # The whole verses, and only those: «ты ходил к людям необрезанным»
+    # (11:3, twice) and «выслав всех вон…» (Лк. 8:54) are parts of their
+    # verses and go to the model (``test_a_part_of_a_verse_is_not_the_verse``).
+    assert [sub.ref for sub in subs] == [BibleRef("acts", 10, 1), BibleRef("acts", 10, 2)], (
+        "the lesson's quotations are still recognised"
+    )
     assert api_source.API_BIBLE_IDS["ru"] not in publisher, "Russian was asked for a verse"
     assert _verses_not_yet_had(subs, "uk") == []
     assert ACTS_8_4_UK in post_substitute(markered, subs, "uk")

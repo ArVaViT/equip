@@ -354,6 +354,20 @@ def _as_reference_numbering(ref: BibleRef, locale: LocaleCode | str) -> tuple[Bi
     )
 
 
+def as_reference_numbering(ref: BibleRef, locale: LocaleCode | str) -> tuple[BibleRef, ...]:
+    """``ref`` as ``locale``'s edition prints it, in the platform's own
+    reference numbering — every reading of it, normally one.
+
+    The public face of ``_as_reference_numbering``, for a caller holding
+    a citation an *author* wrote: a Russian lesson's «Пс. 15:10» is
+    Hebrew Psalm 16:10, and looking it up as written asks for a
+    different psalm. Every other book passes through as it is.
+    """
+    if ref.book != "psalms":
+        return (ref,)
+    return _as_reference_numbering(ref, locale)
+
+
 def remap_usfm(ref: str, locale: LocaleCode | str) -> str | None:
     """The same rule, for callers holding a USFM string (``PSA.23.1``).
 
@@ -384,6 +398,7 @@ def remap_usfm(ref: str, locale: LocaleCode | str) -> str | None:
 __all__ = [
     "SEPTUAGINT_LOCALES",
     "SUPERSCRIPTION_NUMBERING_LOCALES",
+    "as_reference_numbering",
     "remap_psalm",
     "remap_usfm",
     "renumber_between",

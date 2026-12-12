@@ -80,7 +80,7 @@ from app.services.bible.api_source import (
     fetch_verse,
 )
 from app.services.bible.books import display_book_name
-from app.services.bible.psalm_numbering import remap_psalm
+from app.services.bible.psalm_numbering import as_reference_numbering, remap_psalm
 from app.services.bible.references import (
     BareReference,
     BibleRef,
@@ -202,6 +202,11 @@ _SIMILARITY_THRESHOLD = 0.80
 # is attributed to Scripture that Scripture does not say. Editors
 # reported both as one complaint; they are not one, and only the head
 # can change what the verse means.
+#
+# Superseded for the tail on 2026-12-11: a quotation that stops early is
+# no longer substituted at all (``_left_out``), because the rest of the
+# verse pasted into the author's sentence breaks the sentence. The head
+# is still measured here, first, and for the reason above.
 #
 # Twelve characters, because that is where the two populations part.
 # Measured over every quotation in the live sources: 163 of 232 have no
@@ -441,6 +446,11 @@ def _same_words(author_text: str, canonical: str) -> float:
     Below ``_MIN_QUOTATION_FOR_PREFIX`` characters only the whole verse
     is asked, and a quotation at least as long as the verse has no
     prefix to be.
+
+    Since 2026-12-11 this answers only "are these the verse's words".
+    Whether they are *all* of the verse is ``_left_out``'s question, and
+    a prefix that scores 1.00 here is declined there — see
+    ``_first_verse_these_words_are`` for why.
     """
     author = _normalize_for_compare(author_text)
     verse = _normalize_for_compare(canonical)
@@ -450,20 +460,237 @@ def _same_words(author_text: str, canonical: str) -> float:
     return max(whole, SequenceMatcher(None, author, verse[: len(author)]).ratio())
 
 
+#: Words a quotation may leave off its verse and still be the whole verse.
+#:
+#: Conjunctions and particles that tie a verse to the one before it —
+#: «И», «Итак», «ибо», *And*, *For*, *Now* — and nothing that carries
+#: content. An author drops them as a matter of course when the verse
+#: stands in their own sentence, and the verse the reader is shown in
+#: their place is still the verse the author quoted. A pronoun, a name,
+#: a verb of speech is a different matter: «говоря:» left off Acts 11:3
+#: is the edition's ``and said,`` arriving in the middle of the author's
+#: sentence, which is one of the defects this list exists to keep out.
+#:
+#: One set for the four languages rather than four: a quotation is
+#: compared against the source language's edition, the sets do not
+#: collide in any way that matters, and a word missing from the right
+#: list costs a substitution, never a broken sentence.
+_CONNECTIVES: Final[frozenset[str]] = frozenset(
+    {
+        # ru
+        "и", "а", "но", "да", "ибо", "итак", "же", "ж", "тогда", "даже", "се", "вот",
+        "ведь", "или", "так", "также", "тоже", "потому", "притом", "впрочем", "однако",
+        "между", "тем",  # «Между тем», which opens Acts 8:4 and many a verse after it
+        # uk
+        "і", "й", "та", "але", "бо", "отже", "тоді", "навіть", "ось", "от", "адже",
+        "або", "чи", "тож", "також", "проте", "однак",
+        # en
+        "and", "but", "for", "now", "then", "so", "therefore", "behold", "lo", "yea",
+        "verily", "truly", "also", "even", "or", "nor", "yet", "thus", "wherefore", "moreover",
+        # de
+        "und", "aber", "denn", "nun", "da", "siehe", "doch", "auch", "oder",
+        "sondern", "darum", "deshalb", "dann", "ja",
+    }
+)  # fmt: skip
+
+_WORDS: Final = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+#: How alike two words have to be to count as one word spelled two ways —
+#: ``святаго`` against ``святого``, ``Петр`` against ``Пётр`` before
+#: folding. Below it they are two different words.
+_SAME_WORD: Final[float] = 0.6
+
+
+def _left_out(author_text: str, canonical: str) -> list[str]:
+    """Words of ``canonical`` the author did not quote, connectives aside.
+
+    Empty when the author quoted the whole verse — the only quotation
+    whose place the whole verse can take. See ``_first_verse_these_words_are``
+    for why a part of a verse is no longer pasted over with all of it.
+
+    Read word by word, and generously where the two disagree on wording
+    rather than on extent. A stretch the author worded differently —
+    another edition, ``did not send`` for ``sent not`` — is a rewording
+    and leaves nothing out unless the verse's stretch is the longer one,
+    and then only the words that resemble nothing the author wrote. A
+    stretch the author simply does not have is left out, word for word.
+    """
+    author = _WORDS.findall(_normalize_for_compare(author_text))
+    verse = _WORDS.findall(_normalize_for_compare(canonical))
+    missing: list[str] = []
+    # The author's words the alignment could not place. Another edition
+    # orders a clause differently — ``that the world through him might be
+    # saved`` against ``that the world might be saved through him`` — and
+    # a word the verse has *here* that the author has *there* was quoted.
+    unplaced: list[str] = []
+    matcher = SequenceMatcher(None, author, verse, autojunk=False)
+    for tag, a_from, a_to, v_from, v_to in matcher.get_opcodes():
+        if tag == "insert":
+            missing.extend(verse[v_from:v_to])
+        elif tag == "delete":
+            unplaced.extend(author[a_from:a_to])
+        elif tag == "replace":
+            ours = author[a_from:a_to]
+            if (v_to - v_from) > (a_to - a_from):
+                missing.extend(
+                    word
+                    for word in verse[v_from:v_to]
+                    if not any(SequenceMatcher(None, word, mine).ratio() >= _SAME_WORD for mine in ours)
+                )
+            else:
+                unplaced.extend(ours)
+    left_out: list[str] = []
+    for word in missing:
+        if word in _CONNECTIVES:
+            continue
+        if word in unplaced:
+            unplaced.remove(word)
+            continue
+        left_out.append(word)
+    return left_out
+
+
+#: What the bundled Synodal file prints that is not the verse: the
+#: Slavic number in front of a psalm verse, ``(15-10) ибо Ты не
+#: оставишь…``, and a psalm's heading between ``^^`` marks. The file is
+#: keyed in the reference numbering and carries its own numbers inline;
+#: neither is anything an author quotes.
+_BUNDLE_VERSE_NUMBER: Final = re.compile(r"^\s*\(\d+-\d+\)\s*")
+_BUNDLE_HEADING: Final = re.compile(r"\^\^.*?\^\^\s*", re.DOTALL)
+
+
+def _comparable(wording: str) -> str:
+    """``wording`` without the bundle's own apparatus (see above)."""
+    return _BUNDLE_HEADING.sub("", _BUNDLE_VERSE_NUMBER.sub("", wording)).strip() or wording
+
+
+#: Words that say a passage is being discussed as a *reading* — what one
+#: edition or manuscript has and another does not — in the languages
+#: lessons are written in. See ``_readings_under_discussion``.
+_TEXTUAL_DISCUSSION: Final = re.compile(
+    r"синодальн|рукопис|textus\s+receptus|критическ\w*\s+(?:текст|издани)|византийск\w*\s+текст"
+    r"|разночтен|різночитан|курсив"
+    r"|manuscript|critical\s+text|king\s+james|\bkjv\b|byzantine\s+text|variant\s+reading"
+    r"|handschrift|lesart|textkriti",
+    re.IGNORECASE,
+)
+
+#: Where one stretch of reading ends: a paragraph, an item, a cell, a
+#: heading, a toggle's summary. A remark about a verse's reading is about
+#: the verses it names in the same stretch, and no further.
+_READING_STRETCH_BOUNDARY: Final = re.compile(
+    r"</?(?:p|li|td|th|tr|summary|details|h[1-6]|blockquote|div|ul|ol|table|dd|dt)\b[^>]*>",
+    re.IGNORECASE,
+)
+
+
+_ANY_CHAPTER_VERSE: Final = re.compile(
+    r"(?<!\d)(?P<chapter>\d{1,3})[:,](?P<start>\d{1,3})(?:\s*[-–—]\s*(?P<end>\d{1,3}))?(?!\d)"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _Disputed:
+    """Verses a document discusses as readings, as the author numbered
+    them. ``named`` holds ``(book, chapter, verse)``; ``bare`` holds
+    ``(chapter, verse)`` cited without a book, which is matched against
+    every book — a lesson that discusses ``10:48`` on a page about Acts
+    is discussing Acts 10:48, and declining one substitution too many is
+    the safe side to err on."""
+
+    named: frozenset[tuple[str, int, int]] = frozenset()
+    bare: frozenset[tuple[int, int]] = frozenset()
+
+    def covers(self, ref: BibleRef) -> bool:
+        for verse in range(ref.verse_start, (ref.verse_end or ref.verse_start) + 1):
+            if (ref.book, ref.chapter, verse) in self.named or (ref.chapter, verse) in self.bare:
+                return True
+        return False
+
+
+def _readings_under_discussion(html: str, source_locale: LocaleCode) -> _Disputed:
+    """Every verse ``html`` names in the same paragraph as a remark about
+    its reading — the edition's wording, a manuscript, a variant.
+
+    Such a verse is not substituted, anywhere in the document. A lesson
+    that says "the Synodal reads «во имя Иисуса Христа» in 10:48, as does
+    the critical Greek text; the Byzantine text and the Textus Receptus
+    read «во имя Господа»" is teaching the words the author quoted, and
+    the target edition's words for that verse are exactly what is in
+    question. Pasting them in is how the English Acts course came to
+    quote the King James ``in the name of the Lord`` a few lines above a
+    paragraph explaining that the lesson's text says Jesus Christ. The
+    model then translates the author's own quotation, literally (rule 2c
+    of the prompt), and the lesson's discussion still has its subject.
+
+    Deliberately coarse. The remark and the quotation are usually in
+    different paragraphs — a toggle titled «О тексте» several screens
+    below — so this works over the whole document and remembers verses,
+    not places. A false positive costs one verse the edition's wording;
+    a false negative is a lesson contradicting itself.
+    """
+    named: set[tuple[str, int, int]] = set()
+    bare: set[tuple[int, int]] = set()
+    for stretch in _READING_STRETCH_BOUNDARY.split(html):
+        if not _TEXTUAL_DISCUSSION.search(stretch):
+            continue
+        for parsed in parse_references(stretch, source_locale):
+            ref = parsed.ref
+            named.update(
+                (ref.book, ref.chapter, verse)
+                for verse in range(ref.verse_start, (ref.verse_end or ref.verse_start) + 1)
+            )
+        # Any chapter:verse at all, parenthesised or not: «В 10:48
+        # Синодальный читает…» is how such a remark is written, and a
+        # time of day mistaken for a verse here only declines a
+        # substitution.
+        for loose in _ANY_CHAPTER_VERSE.finditer(stretch):
+            start = int(loose.group("start"))
+            end = int(loose.group("end") or start)
+            bare.update((int(loose.group("chapter")), verse) for verse in range(start, max(start, end) + 1))
+    return _Disputed(named=frozenset(named), bare=frozenset(bare))
+
+
 def _first_verse_these_words_are(
     author_text: str,
     candidates: list[BibleRef],
     source_locale: LocaleCode,
     threshold: float,
+    disputed: _Disputed | None = None,
 ) -> BibleRef | None:
     """The first of ``candidates`` whose canonical text is the same span
     of words as ``author_text``, or ``None``.
 
-    Two questions, and both have to answer yes. *Are these the words of
+    Four questions, and all have to answer yes. *Are these the words of
     this verse* is the similarity ratio the module has always asked.
     *Is this the same span* is ``_canonical_head``, and it is the one
     that stops a quotation being replaced by itself plus the clause in
-    front of it.
+    front of it. *Is it the whole verse* is ``_left_out``. *Is the
+    verse's wording itself the lesson's subject* is ``disputed``.
+
+    **The whole verse, or nothing.** Until 2026-12-11 a quotation that
+    stopped early was taken as the verse it began (``_same_words``), on
+    the reasoning that a reader shown the rest of the verse has been
+    shown nothing Scripture does not say. True, and beside the point
+    once the quotation is part of the author's sentence: «верующие
+    "каждый день единодушно пребывали в храме"» came back in English as
+    the believers "Every day they continued to meet together in the
+    temple courts and broke bread from house to house…" — the whole of
+    Acts 2:46 pasted into the middle of a clause. A reviewer of the
+    English Acts course counted fifteen such places in four lessons;
+    over the course's Russian source, 142 of 310 recognised quotations
+    were a part of their verse. A part is now left to the model, which
+    translates the author's words where the author put them (rule 2c of
+    the prompt). An explicitly cited range is the same question asked of
+    the joined verses.
+
+    Candidates are written in the author's numbering, which for the
+    Psalms in a Russian source is the Synodal one, and are read back
+    into the platform's reference numbering before anything is looked
+    up — the bundle and ``fetch_verse`` both expect it, and the reader's
+    edition is asked for in it. Until then «Пс. 15:10» was looked up as
+    Hebrew Psalm 15, matched nothing, and no psalm quoted from a Russian
+    lesson was ever recognised.
 
     Candidates are walked in the order the caller offers them and the
     first that passes wins. Where they came from a book-less citation
@@ -483,16 +710,20 @@ def _first_verse_these_words_are(
     ``scripture_withheld`` night after night. A quotation the bundle
     already recognises needs nothing from the network.
     """
-    for ref in candidates:
-        bundled = lookup(ref, source_locale)
-        if bundled is not None and _these_are_the_words(
-            author_text, [bundled], ref, source_locale, threshold, quiet=True
-        ):
-            return ref
-        if _these_are_the_words(
-            author_text, canonical_candidates_for_source(ref, source_locale), ref, source_locale, threshold
-        ):
-            return ref
+    for cited in candidates:
+        if disputed is not None and disputed.covers(cited):
+            logger.info("scripture_reading_under_discussion ref=%s locale=%s", cited, source_locale)
+            continue
+        for ref in as_reference_numbering(cited, source_locale):
+            bundled = lookup(ref, source_locale)
+            if bundled is not None and _these_are_the_words(
+                author_text, [bundled], ref, source_locale, threshold, quiet=True
+            ):
+                return ref
+            if _these_are_the_words(
+                author_text, canonical_candidates_for_source(ref, source_locale), ref, source_locale, threshold
+            ):
+                return ref
     return None
 
 
@@ -506,8 +737,11 @@ def _these_are_the_words(
     quiet: bool = False,
 ) -> bool:
     """Whether ``author_text`` is the same span of words as the best of
-    ``wordings``. ``quiet`` for a first look that will be repeated with
-    more editions, so a decline is logged once, by the full answer."""
+    ``wordings`` — and the whole of one of them (``_left_out``), on the
+    bundle's first look and the publisher's second alike. ``quiet`` for a
+    first look that will be repeated with more editions, so a decline is
+    logged once, by the full answer."""
+    wordings = [_comparable(wording) for wording in wordings]
     if not wordings:
         return False
     # Best of every wording we hold, not the first one that
@@ -528,6 +762,12 @@ def _these_are_the_words(
                 source_locale,
                 head,
             )
+        return False
+    # Whole against *some* wording the author could have been reading —
+    # the best match is not always the one they quoted entire.
+    if all(_left_out(author_text, wording) for wording in wordings if _same_words(author_text, wording) >= threshold):
+        if not quiet:
+            logger.info("scripture_quotation_is_part_of_verse ref=%s locale=%s", ref, source_locale)
         return False
     return True
 
@@ -898,6 +1138,7 @@ def _localize_ref_tail(
     *,
     book: str | None = None,
     renumber: bool = False,
+    cited: BibleRef | None = None,
 ) -> str:
     """Rewrite the book name in a parenthesized reference like
     ``(Matt. 28:19)`` so it reads naturally in ``target_locale``
@@ -932,7 +1173,12 @@ def _localize_ref_tail(
         return tail
     ref = p.ref if book is None else replace(p.ref, book=book)
     if renumber:
-        renumbered = remap_psalm(ref, target_locale)
+        # From the reference the verse was looked up by, not the numbers
+        # printed in the tail. Those are the author's, and a Russian
+        # author's «Пс. 15:10» is the platform's Psalm 16:10 — remapping
+        # the printed 15:10 as if it were the platform's own sent an
+        # English reader to Psalm 15.
+        renumbered = remap_psalm(cited or ref, target_locale)
         if renumbered is None:
             return tail
         ref = renumbered
@@ -994,6 +1240,9 @@ def pre_substitute(
     # Every book this document names, wherever it names it. A book-less
     # citation is resolved against these and nothing else.
     document_refs = parse_references(html, source_locale)
+    # Verses whose wording the document itself is discussing. Asked of
+    # the source once, before any marker replaces anything.
+    disputed = _readings_under_discussion(html, source_locale)
 
     for bm in _BLOCKQUOTE_PATTERN.finditer(html):
         bq_start, bq_end = bm.span()
@@ -1091,7 +1340,7 @@ def pre_substitute(
         if not author_text:
             continue
 
-        ref = _first_verse_these_words_are(author_text, candidate_refs, source_locale, _SIMILARITY_THRESHOLD)
+        ref = _first_verse_these_words_are(author_text, candidate_refs, source_locale, _SIMILARITY_THRESHOLD, disputed)
         if ref is None:
             continue
 
@@ -1161,7 +1410,7 @@ def pre_substitute(
         out_parts.append(html[cursor:])
         markered = "".join(out_parts)
 
-    markered = _substitute_inline_quotes(markered, source_locale, subs)
+    markered = _substitute_inline_quotes(markered, source_locale, subs, disputed)
     if not subs:
         # Nothing matched at all — return the original to avoid any
         # incidental whitespace / encoding fiddling.
@@ -1266,6 +1515,7 @@ def _substitute_inline_quotes(
     text: str,
     source_locale: LocaleCode,
     subs: list[Substitution],
+    disputed: _Disputed | None = None,
 ) -> str:
     """Marker-replace quoted verses that sit inside ordinary prose.
 
@@ -1290,6 +1540,7 @@ def _substitute_inline_quotes(
                 [parsed.ref],
                 source_locale,
                 _INLINE_SIMILARITY_THRESHOLD,
+                disputed,
             )
             if matched is None:
                 continue
@@ -1308,7 +1559,7 @@ def _substitute_inline_quotes(
                     span_end,
                     Substitution(
                         marker=_marker_token(),
-                        ref=parsed.ref,
+                        ref=matched,
                         original_inner=inner,
                         ref_tail=parsed.raw_text if parsed.book_named else "",
                     ),
@@ -1405,15 +1656,27 @@ def canonical_for_display(ref: BibleRef, locale: str) -> str | None:
         from_api = fetch_verse(ref, locale)  # type: ignore[arg-type]
         if from_api is not None or locale not in TRUSTED_BUNDLE_LOCALES:
             return from_api
-        # English only, and only when the API could not answer. Its
-        # bundle is the King James Version: sound, complete, verified —
-        # and four centuries old, which is why the API edition is
-        # preferred now. But "the network was down" is not a reason to
-        # show a student nothing where a verse belongs, and archaic
-        # English is still Scripture. Russian gets no such fallback: its
-        # bundle printed James where the lesson said Romans until #990 was
-        # rebuilt, which is worse than a gap, and it is not the edition
-        # Russian pages quote. German and
+        # English only, and only when the API's silence is *final*: the
+        # edition does not carry this verse (a remembered 404), or there
+        # is no key at all (CI, preview, local — where every verse comes
+        # from the file and the result is one edition throughout).
+        #
+        # Not when the publisher merely refused this minute. Until
+        # 2026-12-11 a 429 fell through to the King James file too, and
+        # one lesson translated across a refusal came out in two
+        # editions: the verses asked before it in the Berean Standard
+        # Bible, the rest in KJV — ``Holy Ghost`` and ``unto`` in one
+        # quotation in ten of the English Acts course, and Acts 10:48
+        # reading ``in the name of the Lord`` (Textus Receptus) beside a
+        # lesson explaining that its text says Jesus Christ. A refused
+        # verse now answers ``None`` like every other language's, and
+        # the row waits for the edition (``absence_is_remembered``,
+        # ``scripture_withheld``) rather than being finished in another.
+        if not absence_is_remembered(ref, locale):  # type: ignore[arg-type]
+            return None
+        # Russian gets no such fallback: its bundle printed James where the
+        # lesson said Romans until #990 was rebuilt, which is worse than a
+        # gap, and it is not the edition Russian pages quote. German and
         # Ukrainian have no bundle at all.
     return lookup(ref, locale)  # type: ignore[arg-type]
 
@@ -1533,6 +1796,7 @@ def post_substitute(
                 target_locale,
                 book=sub.ref.book,
                 renumber=canonical_target is not None and target_locale in API_BIBLE_IDS,
+                cited=sub.ref,
             )
             if localized != sub.ref_tail:
                 html = html.replace(sub.ref_tail, localized, 1)
