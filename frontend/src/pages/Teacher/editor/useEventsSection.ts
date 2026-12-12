@@ -196,7 +196,9 @@ export function useEventsSection(
       const timeZone = getDisplayTimeZone()
       const payload: CourseEventPayload = {
         title: form.title.trim(),
-        description: form.description.trim() || undefined,
+        // `null` when emptied, like the links below: an absent key is
+        // "unchanged" to the server, so the old description stayed.
+        description: form.description.trim() || null,
         event_type: form.event_type,
         event_date: isoDate,
         // `null`, not `undefined`, when the field is empty: on an update
