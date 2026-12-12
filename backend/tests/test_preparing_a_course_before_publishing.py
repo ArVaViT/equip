@@ -286,3 +286,45 @@ def test_progress_has_no_reason_when_the_course_is_whole(client: TestClient, db:
 
     assert body["stuck_reason"] is None
     assert body["stuck_count"] == 0
+
+
+def test_every_gap_is_counted_under_some_reason(client: TestClient, db: Session):
+    """The reasons add up to what is left. 2026-12-11, the Acts draft:
+    ``present 2219 / required 2280`` over ``missing 0, needs_review 13,
+    failed 0`` — forty-eight empty lesson bodies in Ukrainian and German
+    counted under no reason at all, because a failed row was written
+    with no pipeline generation and so read as ``stale``, and ``stale``
+    was not in the summary. The teacher saw "nearly done"."""
+    from app.services.content_versions.write import record_mt_failure
+
+    course = _course(db)
+    source_hash = compute_source_hash("Курс о Деяниях", locale="ru")
+    # en: translated from wording the author has since changed.
+    record_mt_version(
+        db,
+        entity_type="course",
+        entity_id=str(course.id),
+        field="title",
+        locale="en",
+        text="A course about something else",
+        source_locale="ru",
+        source_hash=compute_source_hash("Старое название", locale="ru"),
+    )
+    # de: the pipeline tried and got nothing (a withheld verse, an outage).
+    record_mt_failure(
+        db,
+        entity_type="course",
+        entity_id=str(course.id),
+        field="title",
+        locale="de",
+        source_locale="ru",
+        source_hash=source_hash,
+        transient=True,
+    )
+    # uk: nothing yet.
+    db.commit()
+
+    body = client.get(f"{_PREFIX}/{course.id}/translation-progress").json()
+
+    assert body["required"] - body["present"] == 3
+    assert body["gaps"] == {"missing": 1, "needs_review": 0, "failed": 1, "stale": 1}

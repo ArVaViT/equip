@@ -270,3 +270,76 @@ class TestTheQuestionPoolIsSweptToo:
         ).update({"origin": "human", "translator_version": 0})
         db.commit()
         assert questions_missing_a_language(db, limit=10) == []
+
+
+class TestAFailureIsNotAnOlderGeneration:
+    """A failed row says *this* pipeline could not produce text. Written at
+    generation 0, it read as "made by an older pipeline", and completeness
+    reports that as ``stale`` before it looks at the status: a failure
+    the teacher's card never counted as one."""
+
+    def test_a_first_failure_carries_the_current_generation(
+        self, db: Session, course_with_one_translated_title: Course
+    ) -> None:
+        from app.services.content_versions.write import record_mt_failure
+
+        row = record_mt_failure(
+            db,
+            entity_type="course",
+            entity_id=str(course_with_one_translated_title.id),
+            field="description",
+            locale="de",
+            source_locale="ru",
+            source_hash="h",
+        )
+        assert row.translator_version == TRANSLATOR_VERSION
+
+    def test_a_failed_row_is_reported_as_failed(self, db: Session, course_with_one_translated_title: Course) -> None:
+        from app.services.content_versions.write import record_mt_failure
+
+        course = course_with_one_translated_title
+        [de] = [row for row in _mt_rows(db, course) if row.locale == "de"]
+        de.status = "failed"
+        de.text = ""
+        de.translator_version = 0
+        db.commit()
+        record_mt_failure(
+            db,
+            entity_type="course",
+            entity_id=str(course.id),
+            field="title",
+            locale="de",
+            source_locale="ru",
+            source_hash=de.source_hash,
+            transient=True,
+        )
+        db.commit()
+
+        gaps = course_translation_completeness(db, course).gaps
+        assert [(gap.locale, gap.reason) for gap in gaps] == [("de", "failed")]
+
+    def test_a_failure_does_not_relabel_a_translation_it_left_in_place(
+        self, db: Session, course_with_one_translated_title: Course
+    ) -> None:
+        # A servable translation survives a failed retry (see
+        # ``record_mt_failure``). Its words are still the older
+        # pipeline's, so it must keep saying so.
+        from app.services.content_versions.write import record_mt_failure
+
+        course = course_with_one_translated_title
+        [de] = [row for row in _mt_rows(db, course) if row.locale == "de"]
+        de.translator_version = TRANSLATOR_VERSION - 1
+        db.commit()
+        record_mt_failure(
+            db,
+            entity_type="course",
+            entity_id=str(course.id),
+            field="title",
+            locale="de",
+            source_locale="ru",
+            source_hash=de.source_hash,
+        )
+        db.commit()
+
+        assert de.status == "ok"
+        assert de.translator_version == TRANSLATOR_VERSION - 1

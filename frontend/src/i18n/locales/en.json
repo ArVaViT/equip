@@ -3391,7 +3391,9 @@
     "couldNotTranslate_one": "{{count}} passage could not be translated automatically. We already know and will translate it by hand — nothing is needed from you.",
     "couldNotTranslate_other": "{{count}} passages could not be translated automatically. We already know and will translate them by hand — nothing is needed from you.",
     "notStartedYet": "Translation has not started yet. Press “Prepare for publication” — or it starts on its own when you publish the course.",
-    "continuesOnItsOwn": "Translation continues on its own — nothing is needed from you."
+    "continuesOnItsOwn": "Translation continues on its own — nothing is needed from you.",
+    "gapsFailed": "Failed last time: {{count}}",
+    "gapsStale": "Translation out of date: {{count}}"
   },
   "verify": {
     "eyebrow": "AUTHENTICITY",

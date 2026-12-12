@@ -163,6 +163,11 @@ def read_translation_progress(
             # here would silently subtract those from a number the
             # frontend already renders.
             failed=len(completeness.by_reason("failed")) + len(completeness.by_reason("failed_permanent")),
+            # Translated from wording the author has since changed, or by
+            # an older pipeline. Readers get nothing (or the old wording)
+            # until it is translated again, so it is counted like any
+            # other gap rather than left out of every number but one.
+            stale=len(completeness.by_reason("stale")),
         ),
         held_edits=len(held),
         blocked_edits=sum(1 for item in held if item.state == "blocked"),
