@@ -152,6 +152,72 @@ class TestWhatIsNotARemarkAboutAReading:
         assert _refs(_HEADING + _QUOTING_10_47_BARE + remark) == [BibleRef("acts", 10, 47)]
 
 
+#: Lesson 16 of the Acts course (the farewell at Miletus), verbatim.
+_LESSON_16_EPIGRAPH = (
+    "<blockquote>«Но я ни на что не взираю и не дорожу своею жизнью, только бы с радостью совершить "
+    "поприще мое и служение, которое я принял от Господа Иисуса, проповедать Евангелие благодати "
+    "Божией» (Деян. 20:24).</blockquote>"
+)
+_LESSON_16_PRAYER = "<p>«Сказав это, он преклонил колени свои и со всеми ими помолился» (20:36).</p>"
+_LESSON_16_MINOR_PLACES = (
+    '<details class="callout callout-toggle" data-callout="toggle"><summary>О тексте: мелкие места в '
+    "главах 20–21</summary>\n<p>✅ <strong>Факт.</strong> В нескольких местах этих глав Синодальный "
+    "идёт за поздним византийским текстом. «Побывав в Трогиллии» (20:15) и «с радостью» (20:24) есть "
+    "в византийском тексте, но нет в критическом греческом тексте; нет их и в переводе под ред. еп. "
+    "Кассиана: «только бы совершить поприще мое».</p>\n</details>"
+)
+_LESSON_16_SHEPHERDS = (
+    "<p>О пастырях: «Итак внимайте себе и всему стаду, в котором Дух Святый поставил вас "
+    "блюстителями, пасти Церковь Господа и Бога, которую Он приобрел Себе Кровию Своею» (20:28).</p>"
+)
+_LESSON_16_THREE_READINGS = (
+    '<details class="callout callout-toggle" data-callout="toggle"><summary>О тексте: «Церковь Господа '
+    "и Бога» (20:28) — три чтения</summary>\n<p>✅ <strong>Факт.</strong> В этом стихе рукописи "
+    "расходятся. Синайский и Ватиканский кодексы читают «Церковь Божию». Ряд других древних "
+    "рукописей, в том числе папирус P74 и Кодекс Безы, — «Церковь Господню». Поздние византийские "
+    "рукописи и славянская Библия — «Церковь Господа и Бога». Синодальный взял третье чтение.</p>\n"
+    "</details>"
+)
+
+
+class TestLesson16:
+    """Two places the review of the narrowed gate found it missing."""
+
+    def test_a_bare_remark_reaches_a_quotation_of_the_lessons_book(self) -> None:
+        # «с радостью» (20:24): the remark cites bare, the epigraph names Acts.
+        html = _LESSON_16_EPIGRAPH + _LESSON_16_PRAYER + _LESSON_16_MINOR_PLACES
+        assert _refs(html) == [BibleRef("acts", 20, 36)]
+
+    def test_without_the_remark_the_epigraph_is_substituted(self) -> None:
+        assert _refs(_LESSON_16_EPIGRAPH + _LESSON_16_PRAYER) == [BibleRef("acts", 20, 24), BibleRef("acts", 20, 36)]
+
+    def test_a_toggle_discusses_the_verse_its_summary_names(self) -> None:
+        # The lesson's main text-critical question: 20:28 is named only in
+        # the toggle's summary, the paragraph under it names no verse.
+        html = _LESSON_16_EPIGRAPH + _LESSON_16_SHEPHERDS + _LESSON_16_THREE_READINGS
+        assert BibleRef("acts", 20, 28) not in _refs(html)
+        assert BibleRef("acts", 20, 28) in _refs(_LESSON_16_EPIGRAPH + _LESSON_16_SHEPHERDS)
+
+    def test_an_abbreviation_does_not_end_the_remark(self) -> None:
+        # «…под ред. еп. Кассиана: «только бы…» (20:24)»: cut at «еп.», the
+        # sentence with the verse loses the words that make it a remark.
+        from app.services.bible.substitution import _sentences
+
+        assert len(_sentences("Нет их и в переводе под ред. еп. Кассиана. Б. Мецгер считал иначе (ср. 20:24).")) == 2
+
+
+class TestLesson01:
+    def test_luke_quoted_in_a_lesson_on_acts_is_still_luke(self) -> None:
+        html = (
+            "<p>«то рассудилось и мне, по тщательном исследовании всего сначала, по порядку описать тебе, "
+            "достопочтенный Феофил» (Лк. 1:3).</p>"
+            + _LESSON_16_PRAYER.replace("(20:36)", "(Деян. 20:36)")
+            + "<p>«Кто может запретить креститься водою тем, которые, как и мы, получили Святого Духа?» (10:47).</p>"
+            + "<p>В 1:3 древнейшие рукописи Деяний читают иначе.</p>"
+        )
+        assert BibleRef("luke", 1, 3) in _refs(html)
+
+
 class TestOneEnglishEdition:
     """A refusal is not a reason to finish the lesson in another edition."""
 

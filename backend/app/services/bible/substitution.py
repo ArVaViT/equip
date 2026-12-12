@@ -584,12 +584,39 @@ _TEXTUAL_DISCUSSION: Final = re.compile(
 #: Where one stretch of reading ends: a paragraph, an item, a cell, a
 #: heading, a toggle's summary.
 _READING_STRETCH_BOUNDARY: Final = re.compile(
-    r"</?(?:p|li|td|th|tr|summary|details|h[1-6]|blockquote|div|ul|ol|table|dd|dt)\b[^>]*>",
+    r"(</?(?:p|li|td|th|tr|summary|details|h[1-6]|blockquote|div|ul|ol|table|dd|dt)\b[^>]*>)",
     re.IGNORECASE,
 )
 
 #: Where a sentence ends inside a stretch.
 _SENTENCE_END: Final = re.compile(r"(?<=[.!?…])\s+(?=[^\W\d_]|[«\"„(<])")
+
+#: Words that end in a full stop without ending the sentence: «см.»,
+#: «ср.», «еп. Кассиана», *cf.*, *vgl.* — and any single letter, which is
+#: an initial («Б. Мецгер»). Cutting there splits a remark from the
+#: verses it names.
+_ABBREVIATIONS: Final[frozenset[str]] = frozenset(
+    {
+        "см", "ср", "еп", "ред", "прим", "греч", "лат", "евр", "англ", "нем", "гл", "ст", "напр", "др", "вв", "гг", "проф", "свт", "прот", "св", "им", "пер", "изд",
+        "тж", "т", "д", "п", "cf", "vgl", "e.g", "i.e", "ed", "eds", "vol", "ch", "vv", "bzw", "usw", "ff",
+    }
+)  # fmt: skip
+_LAST_WORD: Final = re.compile(r"([^\W\d_]+(?:\.[^\W\d_]+)*)\.$")
+
+
+def _sentences(text: str) -> list[str]:
+    """``text`` cut into sentences, not at an abbreviation or an initial."""
+    out: list[str] = []
+    start = 0
+    for end in _SENTENCE_END.finditer(text):
+        word = _LAST_WORD.search(text[start : end.start()])
+        if word is not None and (len(word.group(1)) == 1 or word.group(1).lower() in _ABBREVIATIONS):
+            continue
+        out.append(text[start : end.start()])
+        start = end.end()
+    out.append(text[start:])
+    return out
+
 
 #: A chapter:verse written anywhere, parenthesised or not — «В 10:48
 #: Синодальный читает…» is how such a remark is written. Not a span of
@@ -615,12 +642,18 @@ class _Disputed:
 
     named: frozenset[tuple[str, int, int]] = frozenset()
     bare: frozenset[tuple[int, int]] = frozenset()
+    #: The book this document's bare citations turned out to mean, once
+    #: their words were matched — Acts, in a lesson on Acts. A bare
+    #: remark («"с радостью" (20:24) есть в византийском тексте») covers a
+    #: quotation that names that book («(Деян. 20:24)»), and no other:
+    #: Luke 1:3 quoted in a lesson on Acts is not Acts 1:3.
+    lesson_books: frozenset[str] = frozenset()
 
     def covers(self, ref: BibleRef, *, cited_bare: bool) -> bool:
         for verse in range(ref.verse_start, (ref.verse_end or ref.verse_start) + 1):
             if (ref.book, ref.chapter, verse) in self.named:
                 return True
-            if cited_bare and (ref.chapter, verse) in self.bare:
+            if (cited_bare or ref.book in self.lesson_books) and (ref.chapter, verse) in self.bare:
                 return True
         return False
 
@@ -670,11 +703,34 @@ def _readings_under_discussion(html: str, source_locale: LocaleCode) -> _Dispute
     """
     named: set[tuple[str, int, int]] = set()
     bare: set[tuple[int, int]] = set()
-    for stretch in _READING_STRETCH_BOUNDARY.split(html):
-        if not _TEXTUAL_DISCUSSION.search(stretch):
+    Verses = tuple[set[tuple[str, int, int]], set[tuple[int, int]]]
+    # A toggle titled «О тексте: … (20:28) — три чтения» names its verse
+    # once, in the summary, and discusses it in paragraphs that name
+    # none: those inherit the summary's verses. One entry per open
+    # ``<details>``, innermost last.
+    toggles: list[Verses] = []
+    in_summary = False
+    for piece in _READING_STRETCH_BOUNDARY.split(html):
+        tag = _TAG_NAME.match(piece) if piece.startswith("<") else None
+        if tag is not None and _READING_STRETCH_BOUNDARY.fullmatch(piece):
+            name = tag.group(1).lower()
+            closing = piece.startswith("</")
+            if name == "details":
+                if closing:
+                    if toggles:
+                        toggles.pop()
+                else:
+                    toggles.append((set(), set()))
+            elif name == "summary":
+                in_summary = not closing
             continue
-        last: tuple[set[tuple[str, int, int]], set[tuple[int, int]]] = (set(), set())
-        for sentence in _SENTENCE_END.split(stretch):
+        verses_here = _verses_named(piece, source_locale)
+        if in_summary and toggles:
+            toggles[-1] = verses_here
+        if not _TEXTUAL_DISCUSSION.search(piece):
+            continue
+        last: Verses = toggles[-1] if toggles and not in_summary else (set(), set())
+        for sentence in _sentences(piece):
             verses = _verses_named(sentence, source_locale)
             if _TEXTUAL_DISCUSSION.search(sentence):
                 chosen = verses if (verses[0] or verses[1]) else last
@@ -1269,16 +1325,35 @@ def pre_substitute(
     """
     if not html:
         return html, []
+    # Verses whose wording the document itself is discussing. Asked of
+    # the source once, before any marker replaces anything.
+    disputed = _readings_under_discussion(html, source_locale)
+    bare_books: set[str] = set()
+    markered, subs = _pre_substitute(html, source_locale, disputed, bare_books)
+    if disputed.bare and bare_books:
+        # Which book a bare remark is about is known only now, from the
+        # bare citations whose words matched. If it reaches a quotation
+        # that named its book, ask again with that known.
+        knowing = replace(disputed, lesson_books=frozenset(bare_books))
+        if any(knowing.covers(sub.ref, cited_bare=False) for sub in subs):
+            markered, subs = _pre_substitute(html, source_locale, knowing, set())
+    return markered, subs
 
+
+def _pre_substitute(
+    html: str,
+    source_locale: LocaleCode,
+    disputed: _Disputed,
+    bare_books: set[str],
+) -> tuple[str, list[Substitution]]:
+    """``pre_substitute`` against a known ``disputed``; adds to
+    ``bare_books`` the book of every bare citation it matched."""
     subs: list[Substitution] = []
     out_parts: list[str] = []
     cursor = 0
     # Every book this document names, wherever it names it. A book-less
     # citation is resolved against these and nothing else.
     document_refs = parse_references(html, source_locale)
-    # Verses whose wording the document itself is discussing. Asked of
-    # the source once, before any marker replaces anything.
-    disputed = _readings_under_discussion(html, source_locale)
 
     for bm in _BLOCKQUOTE_PATTERN.finditer(html):
         bq_start, bq_end = bm.span()
@@ -1381,6 +1456,8 @@ def pre_substitute(
         )
         if ref is None:
             continue
+        if not book_named:
+            bare_books.add(ref.book)
 
         marker = _marker_token()
         # Re-derive the opening/closing tags from the match so we don't
@@ -1448,7 +1525,7 @@ def pre_substitute(
         out_parts.append(html[cursor:])
         markered = "".join(out_parts)
 
-    markered = _substitute_inline_quotes(markered, source_locale, subs, disputed)
+    markered = _substitute_inline_quotes(markered, source_locale, subs, disputed, bare_books)
     if not subs:
         # Nothing matched at all — return the original to avoid any
         # incidental whitespace / encoding fiddling.
@@ -1554,6 +1631,7 @@ def _substitute_inline_quotes(
     source_locale: LocaleCode,
     subs: list[Substitution],
     disputed: _Disputed | None = None,
+    bare_books: set[str] | None = None,
 ) -> str:
     """Marker-replace quoted verses that sit inside ordinary prose.
 
@@ -1583,6 +1661,8 @@ def _substitute_inline_quotes(
             )
             if matched is None:
                 continue
+            if bare_books is not None and not parsed.book_named:
+                bare_books.add(matched.book)
 
             claimed.add(index)
             # No ``*_quote_lost`` here, and none is needed:
