@@ -26,10 +26,15 @@ same ``needs_review`` gate, same idempotence by ``source_hash``.
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from sqlalchemy import and_
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import selectinload
 
 from app.schemas.locale import LOCALE_CODES, LocaleCode, normalize_locale
@@ -391,6 +396,113 @@ def questions_missing_a_language(db: Session, *, limit: int) -> list[DailyChalle
 POOL_SWEEP_LEASE = "daily_challenge_pool_sweep"
 
 
+#: The mark an idle tick leaves when it found the whole pool settled: a row
+#: in ``worker_leases`` whose ``holder`` is the pool's fingerprint (below)
+#: and whose ``expires_at`` is when the full check must run again anyway.
+#:
+#: Why this exists. ``questions_missing_a_language`` reads every live Daily
+#: Challenge row — about seven thousand — and the idle translation tick asks
+#: it once a minute. On 2026-12-11 it was 70% of all the time the database
+#: spent (pg_stat_statements: 23,043 calls since 2026-11-25, 68.6 ms mean),
+#: and a settled pool gives the same "nothing to do" every minute. The cut of
+#: 2026-09-28 (#1343) made each call lighter; this makes the idle ones not
+#: happen. The question "did anything that answer depends on change?" is one
+#: aggregate row, and only a "yes" pays for the full read.
+#:
+#: Why a lease row and not a table of its own: the store needed is exactly
+#: one keyed row with a uuid and an expiry, which is what ``worker_leases``
+#: is, and reusing it needs no migration and no deploy order. Its name is
+#: distinct from every real lease, so nothing contends for it.
+POOL_SETTLED_MARK = "daily_challenge_pool_settled"
+
+#: The longest a "settled" answer is trusted without the full check. The
+#: fingerprint catches every change made through the app (each write bumps
+#: ``updated_at`` or a count); this bounds the ones it cannot see — a row
+#: written by a transaction that started before the fingerprint was read and
+#: committed after it (its ``updated_at`` is the transaction's start, so it
+#: may not raise the max), or a change made by hand with triggers off. Such a
+#: change waits at most this long; everything else is seen on the next tick.
+POOL_SETTLED_RECHECK = timedelta(minutes=15)
+
+
+def _pool_fingerprint(db: Session) -> uuid.UUID:
+    """Everything ``questions_missing_a_language`` reads, folded into one uuid.
+
+    Not the rows — their counts and newest timestamps, one aggregate row per
+    table. Each input the full check reads moves at least one of these when
+    it changes: a new or superseded row moves the counts, a status change or
+    a cleared ``source_hash`` moves ``updated_at`` (the trigger on
+    ``content_versions``, the ORM's ``onupdate`` elsewhere), a new option moves
+    the option count. The status and staleness counts are redundant with
+    ``updated_at`` on Postgres; they are there for a clock that cannot tell
+    two writes in the same second apart (SQLite's), and they cost nothing.
+    ``TRANSLATOR_VERSION`` and the served locales are in it too: raising
+    either reopens rows without touching one.
+    """
+    from sqlalchemy import ColumnElement, case, func
+
+    from app.models.content_version import ContentVersion, ContentVersionStatus
+    from app.models.daily_challenge import DailyChallengeOption, DailyChallengeQuestion
+    from app.services.translation.version import TRANSLATOR_VERSION
+
+    active = ContentVersion.superseded_by.is_(None)
+
+    def _count_where(*conditions: ColumnElement[bool]) -> ColumnElement[int]:
+        return func.sum(case((and_(*conditions), 1), else_=0))
+
+    versions = (
+        db.query(
+            func.count(),
+            _count_where(active),
+            *(_count_where(active, ContentVersion.status == status) for status in ContentVersionStatus),
+            _count_where(active, ContentVersion.origin == "mt", ContentVersion.source_hash.is_(None)),
+            _count_where(active, ContentVersion.origin == "mt", ContentVersion.translator_version < TRANSLATOR_VERSION),
+            func.max(ContentVersion.updated_at),
+            func.max(ContentVersion.created_at),
+        )
+        .filter(ContentVersion.entity_type.in_(("daily_challenge_question", "daily_challenge_option")))
+        .one()
+    )
+    questions = db.query(
+        func.count(),
+        _count_where(DailyChallengeQuestion.rejected.is_(True)),
+        func.max(DailyChallengeQuestion.updated_at),
+        func.max(DailyChallengeQuestion.created_at),
+    ).one()
+    options = db.query(func.count(), func.max(DailyChallengeOption.created_at)).one()
+
+    material = repr((TRANSLATOR_VERSION, tuple(LOCALE_CODES), tuple(versions), tuple(questions), tuple(options)))
+    return uuid.UUID(hashlib.md5(material.encode(), usedforsecurity=False).hexdigest())
+
+
+_MARK_SETTLED = sql_text(
+    "INSERT INTO worker_leases (name, holder, expires_at) VALUES (:name, :holder, :expires_at) "
+    "ON CONFLICT (name) DO UPDATE SET holder = excluded.holder, expires_at = excluded.expires_at"
+)
+_IS_SETTLED = sql_text("SELECT 1 FROM worker_leases WHERE name = :name AND holder = :holder AND expires_at > :now")
+
+
+def _pool_known_settled(db: Session, fingerprint: uuid.UUID, now: datetime) -> bool:
+    # Strings for the uuid and the times, as ``worker_lease`` binds them: one
+    # format on both dialects, so SQLite compares the times as Postgres does.
+    found = db.execute(
+        _IS_SETTLED, {"name": POOL_SETTLED_MARK, "holder": str(fingerprint), "now": now.isoformat()}
+    ).first()
+    return found is not None
+
+
+def _mark_pool_settled(db: Session, fingerprint: uuid.UUID, now: datetime) -> None:
+    db.execute(
+        _MARK_SETTLED,
+        {
+            "name": POOL_SETTLED_MARK,
+            "holder": str(fingerprint),
+            "expires_at": (now + POOL_SETTLED_RECHECK).isoformat(),
+        },
+    )
+    db.commit()
+
+
 @dataclass(frozen=True, slots=True)
 class SweepReport:
     """What one sweep repaired. ``questions`` is what was actually
@@ -422,7 +534,22 @@ def translate_pending_questions(
         return SweepReport(questions=0, rows=OrchestratorReport())
 
     total = OrchestratorReport()
+
+    # Read before the full check, never after: a change that lands between
+    # the two is then outside the fingerprint we keep, and the next tick sees
+    # a different one and checks again. Read after, it could be folded into a
+    # "settled" mark it was never checked against.
+    now = datetime.now(UTC)
+    fingerprint = _pool_fingerprint(db)
+    if _pool_known_settled(db, fingerprint, now):
+        return SweepReport(questions=0, rows=total)
+
     pending = questions_missing_a_language(db, limit=limit)
+    if not pending:
+        # Only "nothing to do" is remembered. A pool with work in it is
+        # changed by the work, so its mark would be stale by the next tick.
+        _mark_pool_settled(db, fingerprint, now)
+        return SweepReport(questions=0, rows=total)
     done = 0
     for question in pending:
         # A caller that runs inside a request (the idle worker tick)
@@ -442,6 +569,8 @@ def translate_pending_questions(
 
 
 __all__ = [
+    "POOL_SETTLED_MARK",
+    "POOL_SETTLED_RECHECK",
     "POOL_SWEEP_LEASE",
     "SweepReport",
     "question_translation_completeness",
