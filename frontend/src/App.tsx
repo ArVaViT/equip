@@ -395,15 +395,10 @@ function AppRoutes() {
           the user accepts and finishes (or skips setup). Mounted
           after the main tree so its overlay sits above everything in
           DOM order; the explicit z-index in the component is the
-          actual stacking source of truth.
-          Signed-in only: for a guest it renders nothing and asks nothing
-          (`if (!userId) return null`), yet mounting it fetched its chunk and
-          the animation library behind it, ~45 kB gzip, on every guest page. */}
-      {user && (
-        <Suspense fallback={null}>
-          <FirstRunFlow />
-        </Suspense>
-      )}
+          actual stacking source of truth. */}
+      <Suspense fallback={null}>
+        <FirstRunFlow />
+      </Suspense>
       {/* Congratulation and gate in one, the moment somebody becomes a
           teacher. Sits one z-index below the first-run gate and hides itself
           while that one is up, so a brand-new teacher is asked to consent

@@ -249,7 +249,8 @@ describe("FirstRunFlow", () => {
         <FirstRunFlow />
       </Wrapper>,
     )
-    await screen.findByRole("dialog")
+    // The cover is a dialog too; wait for the gate's own.
+    await waitFor(() => expect(screen.queryByTestId("first-run-cover")).not.toBeInTheDocument())
     unmount()
     window.localStorage.clear()
     vi.clearAllMocks()

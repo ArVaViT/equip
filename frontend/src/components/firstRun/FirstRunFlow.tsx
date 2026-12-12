@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { useLocation, useNavigate } from "react-router-dom"
 import { legalService, type LegalDocumentSummary } from "@/services/legal"
 import { onboardingService } from "@/services/onboarding"
@@ -9,6 +10,7 @@ import { firstNameOf } from "@/lib/names"
 import { firstRunCompletedKey, privacyAcceptedKey, grandTourSeenKey } from "@/lib/storageKeys"
 import { clearFlag, decideInitialStep, readFlag, writeFlag, type Step } from "./firstRunStep"
 import { lazyRoute } from "@/lib/lazyRoute"
+import PageSpinner from "@/components/ui/PageSpinner"
 
 const FirstRunScreens = lazyRoute(() => import("./FirstRunScreens"))
 
@@ -238,12 +240,9 @@ export function FirstRunFlow() {
 
   // The screens arrive on their own (``FirstRunScreens``): almost every
   // reader this mounts for gets "done" and never downloads them. Until they
-  // do, a blank cover in the gate's place and layer, so the page underneath
-  // is neither shown nor reachable for the moment the chunk takes.
+  // do, ``FirstRunCover`` holds the gate's place.
   return (
-    <Suspense
-      fallback={<div aria-hidden="true" data-testid="first-run-cover" className="fixed inset-0 z-[2147483646] bg-surface" />}
-    >
+    <Suspense fallback={<FirstRunCover />}>
       <FirstRunScreens
         step={step}
         enrolledCourse={enrolledCourse}
@@ -257,5 +256,50 @@ export function FirstRunFlow() {
         onSplashComplete={handleSplashComplete}
       />
     </Suspense>
+  )
+}
+
+/**
+ * The gate while its screens load: already a modal, already in the gate's
+ * layer. It covers the page for the pointer, and it takes the keyboard too —
+ * focus moves onto it, Tab and Escape go nowhere, and focus that escapes is
+ * brought back — so nothing under it can be reached for the moment the chunk
+ * takes on a slow connection.
+ */
+function FirstRunCover() {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const cover = ref.current
+    if (!cover) return
+    cover.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" && e.key !== "Escape") return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    const onFocus = (e: FocusEvent) => {
+      if (!cover.contains(e.target as Node)) cover.focus()
+    }
+    document.addEventListener("keydown", onKey, true)
+    document.addEventListener("focusin", onFocus)
+    return () => {
+      document.removeEventListener("keydown", onKey, true)
+      document.removeEventListener("focusin", onFocus)
+    }
+  }, [])
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-busy="true"
+      aria-label={t("common.loadingAccessible")}
+      tabIndex={-1}
+      data-testid="first-run-cover"
+      className="fixed inset-0 z-[2147483646] bg-surface focus:outline-none"
+    >
+      <PageSpinner variant="screen" />
+    </div>
   )
 }
