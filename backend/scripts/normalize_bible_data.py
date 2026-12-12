@@ -122,7 +122,13 @@ def normalize_synodal(raw_path: Path) -> dict[str, str]:
     to hold James (#990). The rebuild ignores the labels, splits the file
     at each chapter 1 verse 1 and identifies every book by its text.
     """
-    from scripts.rebuild_synodal_bundle import build
+    # Both ways this script is run: ``python -m scripts.normalize_bible_data``
+    # from ``backend/`` puts the package on the path, ``python
+    # scripts/normalize_bible_data.py`` puts this directory there instead.
+    try:
+        from scripts.rebuild_synodal_bundle import build
+    except ModuleNotFoundError:
+        from rebuild_synodal_bundle import build  # type: ignore[import-not-found, no-redef]
 
     return build(raw_path)
 

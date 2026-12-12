@@ -52,7 +52,8 @@ def test_the_reader_gets_each_reference_once_in_their_language(
 
 def test_what_cannot_be_shown_is_not_linked(student_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     # No key (local, preview): the API answers nothing, and Russian has no
-    # bundle it may show — the misaligned file (#990) never reaches a reader.
+    # bundle it may show — the Synodal file (misaligned until #990 was
+    # rebuilt) is not the edition Russian readers are shown.
     monkeypatch.setattr(scripture, "fetch_verse", _from_api({}))
     r = student_client.post("/api/v1/scripture/passages", json={"texts": [LESSON]}, headers={"Accept-Language": "ru"})
     assert r.status_code == 200

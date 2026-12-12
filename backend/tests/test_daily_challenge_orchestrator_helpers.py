@@ -232,9 +232,9 @@ class TestValidateCandidateScripture:
         assert reason is None
 
     def test_romans_8_is_not_measured_against_james(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The bundled Russian file holds James under ``romans`` (#990), and
-        James has five chapters: Romans 8 was rejected there. The check no
-        longer asks that file for Russian at all."""
+        """The bundled Russian file held James under ``romans`` until it was
+        rebuilt (#990), and James has five chapters: Romans 8 was rejected
+        there. The check no longer asks that file for Russian at all."""
         asked: list[str] = []
 
         def bundle(_ref: Any, locale: str) -> Any:
