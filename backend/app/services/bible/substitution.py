@@ -501,7 +501,7 @@ _WORDS: Final = re.compile(r"[^\W\d_]+", re.UNICODE)
 _SAME_WORD: Final[float] = 0.6
 
 
-def _left_out(author_text: str, canonical: str) -> list[str]:
+def _left_out(author_text: str, canonical: str, *, rewording_counts: bool = True) -> list[str]:
     """Words of ``canonical`` the author did not quote, connectives aside.
 
     Empty when the author quoted the whole verse — the only quotation
@@ -531,7 +531,7 @@ def _left_out(author_text: str, canonical: str) -> list[str]:
             unplaced.extend(author[a_from:a_to])
         elif tag == "replace":
             ours = author[a_from:a_to]
-            if (v_to - v_from) > (a_to - a_from):
+            if rewording_counts and (v_to - v_from) > (a_to - a_from):
                 missing.extend(
                     word
                     for word in verse[v_from:v_to]
@@ -548,6 +548,50 @@ def _left_out(author_text: str, canonical: str) -> list[str]:
             continue
         left_out.append(word)
     return left_out
+
+
+def _goes_on(author_text: str, canonical: str) -> list[str]:
+    """Words the author quoted past the end of the verse, connectives
+    aside — the tail-end mirror of ``_left_out``.
+
+    A quotation that runs on into the next verse is not this verse
+    either, and substituting it drops the rest: «…открывая и доказывая
+    им, что Христу надлежало пострадать и воскреснуть из мертвых» cited
+    (17:2–3) was matched, through the document's own «(17:2)», to 17:2
+    alone, and the English lesson lost "the Christ had to suffer and rise
+    from the dead". Three such quotations in the Acts course (17:2,
+    2 Cor. 11:32, 13:9 running into 13:10's «сказал»).
+
+    Only what follows the last word the two share. Words the author has
+    *in front of* the verse are where editions draw a verse boundary
+    differently — «И нет ни в ком ином спасения» opens Acts 4:12 in the
+    printed Synodal and closes 4:11 in the bundle — and the head gate
+    (``_canonical_head``) already answers for the front.
+    """
+    author = _WORDS.findall(_normalize_for_compare(author_text))
+    verse = _WORDS.findall(_normalize_for_compare(canonical))
+    blocks = [
+        block for block in SequenceMatcher(None, author, verse, autojunk=False).get_matching_blocks() if block.size
+    ]
+    if not blocks:
+        return []
+    last = blocks[-1]
+    # A word the verse has but the alignment left unplaced is the verse's
+    # own, moved or spelled another way — ``Святого`` / ``Святаго``, or
+    # ``might be saved through him`` against ``through him might be
+    # saved`` — not one past it.
+    placed = {index for block in blocks for index in range(block.b, block.b + block.size)}
+    verse_tail = [word for index, word in enumerate(verse) if index not in placed]
+    beyond = [
+        word
+        for word in author[last.a + last.size :]
+        if word not in _CONNECTIVES
+        and not any(SequenceMatcher(None, word, theirs).ratio() >= _SAME_WORD for theirs in verse_tail)
+    ]
+    # Where the verse too goes on past the last shared word, the two
+    # endings are one ending worded twice (``Leben haben`` / ``Leben
+    # hat``): only what the author has beyond the verse's count is more.
+    return beyond[len(verse) - (last.b + last.size) :]
 
 
 #: What the bundled Synodal file prints that is not the verse: the
@@ -863,7 +907,11 @@ def _these_are_the_words(
         return False
     # Whole against *some* wording the author could have been reading —
     # the best match is not always the one they quoted entire.
-    if all(_left_out(author_text, wording) for wording in wordings if _same_words(author_text, wording) >= threshold):
+    if all(
+        _left_out(author_text, wording) or _goes_on(author_text, wording)
+        for wording in wordings
+        if _same_words(author_text, wording) >= threshold
+    ):
         if not quiet:
             logger.info("scripture_quotation_is_part_of_verse ref=%s locale=%s", ref, source_locale)
         return False

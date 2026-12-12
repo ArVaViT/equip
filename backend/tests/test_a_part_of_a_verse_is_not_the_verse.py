@@ -297,3 +297,40 @@ class TestLesson18:
 
         assert BibleRef("galatians", 1, 22) in _refs(html)
         assert (26, 20) in _readings_under_discussion(html, "ru").bare
+
+
+class TestAQuotationThatRunsPastItsVerse:
+    """The mirror of a part: the author quoted on into the next verse, and
+    the shorter verse substituted for it dropped the rest."""
+
+    def test_lesson_13_a_range_resolved_to_its_first_verse(self) -> None:
+        html = (
+            "<p>Весть та же, а начинает Павел совсем с другого, он три субботы говорил «из Писаний» (Деян. 17:2).</p>"
+            "<p>«Павел, по своему обыкновению, вошел к ним и три субботы говорил с ними из Писаний, открывая и "
+            "доказывая им, что Христу надлежало пострадать и воскреснуть из мертвых» (17:2–3).</p>"
+        )
+        assert BibleRef("acts", 17, 2) not in _refs(html)
+
+    def test_lesson_07_the_second_half_is_the_next_verse(self) -> None:
+        html = (
+            "<p>«В Дамаске областной правитель царя Ареты стерег город Дамаск, чтобы схватить меня; и я в "
+            "корзине был спущен из окна по стене» (2 Кор. 11:32).</p>"
+        )
+        assert _refs(html) == []
+
+    def test_lesson_10_one_word_of_the_next_verse(self) -> None:
+        html = (
+            "<p>«Но Савл, он же и Павел, исполнившись Духа Святого и устремив на него взор, сказал…» (Деян. 13:9).</p>"
+        )
+        assert _refs(html) == []
+
+    def test_lesson_04_more_in_front_is_where_editions_cut_the_verse(self) -> None:
+        html = (
+            "<blockquote>«И нет ни в ком ином спасения, ибо нет другого имени под небом, данного человекам, "
+            "которым надлежало бы нам спастись» (Деян. 4:12).</blockquote>"
+        )
+        assert _refs(html) == [BibleRef("acts", 4, 12)]
+
+    def test_a_last_word_spelled_another_way_is_not_more(self) -> None:
+        html = "<p>«А ученики исполнялись радости и Духа Святого» (Деян. 13:52).</p>"
+        assert _refs(html) == [BibleRef("acts", 13, 52)]
