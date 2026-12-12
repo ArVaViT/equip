@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.services.translation.proper_names import substituted_names
+from app.services.translation.proper_names import named_in, substituted_names
 from app.services.translation.validation import validate_translation
 
 # ---------------------------------------------------------------------
@@ -274,6 +274,155 @@ def test_a_divine_title_answered_with_a_common_noun_is_not_a_substitution() -> N
 )
 def test_correct_prose_is_never_called_a_substitution(source: str, translation: str, target: str) -> None:
     assert substituted_names(source, translation, source_locale="ru", target_locale=target) == []
+
+
+# ---------------------------------------------------------------------
+# One word, two names: what the grammar around it settles
+# ---------------------------------------------------------------------
+#
+# The Acts course, translated on 2026-12-11, parked seven correct rows
+# here. Six were «из Филипп» / «до Филипп» — the genitive plural of the
+# city, letter for letter the man's nominative — rendered *Philippi*;
+# one was Acts 8:10, «Сила Божия», rendered "the Power of God". Sources
+# are quoted from that course. The translations are what a correct
+# translation says, not production's wording, which was not kept.
+
+
+@pytest.mark.parametrize(
+    ("source", "translation", "source_locale", "target_locale"),
+    [
+        # Lesson 13.
+        (
+            "Он работал «ночью и днем» (1 Фес. 2:9), и из Филипп ему успели «и раз и два» прислать помощь.",
+            "He worked “night and day” (1 Thess. 2:9), and from Philippi they managed to send him help "
+            "“once and again”.",
+            "ru",
+            "en",
+        ),
+        # Lesson 12, in German.
+        (
+            "От Неаполя до Филипп около 19 км; Лука не называет дорогу.",
+            "Von Neapolis bis Philippi sind es etwa 19 km; Lukas nennt die Straße nicht.",
+            "ru",
+            "de",
+        ),
+        # Lesson 12, a sentence that opens with the preposition.
+        (
+            "Из Филипп Павел идёт по римской дороге в Фессалонику.",
+            "From Philippi Paul travels along the Roman road to Thessalonica.",
+            "ru",
+            "en",
+        ),
+        # The same city's genitive in Ukrainian, which is «Филип».
+        ("Від Неаполя до Филип близько 19 км.", "From Neapolis to Philippi is about 19 km.", "uk", "en"),
+        # And into Russian: the genitive in the translation is the city
+        # the English source named, not the man.
+        ("From Philippi Paul goes on to Thessalonica.", "Из Филипп Павел идёт в Фессалонику.", "en", "ru"),
+        # Lesson 6, Acts 8:10. «Сила» is a divine title here, not Silas.
+        # The Pharaoh is the kind of gloss the reported flag paired it
+        # with («Сила → Pharaoh»); the lesson itself never names him.
+        (
+            "В лучших греческих рукописях самаряне говорят о Симоне чуть иначе: «это Сила Божия, "
+            "называемая Великой». «Кандакия» — не имя, а титул цариц.",
+            "In the best Greek manuscripts the Samaritans say it slightly differently about Simon: “this is "
+            "the Power of God called Great.” “Candace” is not a name but a title of queens, like Pharaoh.",
+            "ru",
+            "en",
+        ),
+        # Lesson 12. Silas into a pronoun is ordinary translation, and the
+        # Jerusalem the English names is the Russian's lower-case
+        # «иерусалимского» — the new name in the «Филипп → Jerusalem» flag.
+        (
+            "Павел берёт Силу, иерусалимского пророка (15:22, 32).",
+            "Paul takes him, a Jerusalem prophet (15:22, 32).",
+            "ru",
+            "en",
+        ),
+        # The same in the other direction: the place goes into lower case.
+        (
+            "Paul takes him, a prophet from Jerusalem.",
+            "Павел берёт Силу, иерусалимского пророка.",
+            "en",
+            "ru",
+        ),
+    ],
+)
+def test_a_word_that_is_two_names_is_read_by_the_words_around_it(
+    source: str, translation: str, source_locale: str, target_locale: str
+) -> None:
+    assert (
+        substituted_names(
+            source,
+            translation,
+            source_locale=source_locale,  # type: ignore[arg-type]
+            target_locale=target_locale,  # type: ignore[arg-type]
+        )
+        == []
+    )
+
+
+def test_the_man_is_still_the_man_where_no_preposition_says_otherwise() -> None:
+    """The grammar is only consulted where it decides. A nominative after
+    a verb is Philip, and answering it with the city is still the defect."""
+    assert substituted_names(
+        "В Самарии проповедует Филипп, один из семи.",
+        "In Samaria, Philippi, one of the seven, preaches.",
+        source_locale="ru",
+        target_locale="en",
+    ) == [("Филипп", "Philippi")]
+
+
+def test_the_city_answered_with_the_man_is_still_caught() -> None:
+    """«в Филиппах» came back "in Philip" once; nothing here excuses it."""
+    assert substituted_names(
+        "Павел и Сила в темнице в Филиппах.",
+        "Paul and Silas in prison in Philip.",
+        source_locale="ru",
+        target_locale="en",
+    ) == [("Филиппах", "Philip")]
+
+
+def test_silas_answered_with_another_man_is_still_caught() -> None:
+    """Mid-sentence and capitalised, «Силу» is Silas — and the lower-case
+    Jerusalem beside it excuses only the Jerusalem, not the Barnabas."""
+    assert substituted_names(
+        "Павел берёт Силу, иерусалимского пророка (15:22, 32).",
+        "Paul takes Barnabas, a Jerusalem prophet (15:22, 32).",
+        source_locale="ru",
+        target_locale="en",
+    ) == [("Силу", "Barnabas")]
+
+
+@pytest.mark.parametrize(
+    ("text", "locale", "names"),
+    [
+        ("Павел берёт Силу и уходит.", "ru", {"paul", "silas"}),
+        ("«это Сила Божия, называемая Великой»", "ru", set()),
+        ("Сила Духа — не награда за зрелость.", "ru", set()),
+        ("Силы у них не было.", "ru", set()),
+        # A heading is its own sentence: ``strip_tags`` leaves a run of
+        # spaces where one block ended, and that is read as a stop.
+        ("<p>Павел уходит</p><h2>Сила и слабость</h2>", "ru", {"paul"}),
+        ("<h2>Сила Святого Духа</h2><p>Павел берёт Силу.</p>", "ru", {"paul", "silas"}),
+        ("Павло бере Силу й вирушає.", "uk", {"paul", "silas"}),
+        ("«це Сила Божа, що зветься Великою»", "uk", set()),
+        ("Из Филипп Павел идёт в Фессалонику.", "ru", {"philippi", "paul"}),
+        ("Филипп идёт в Самарию.", "ru", {"philip", "samaria"}),
+    ],
+)
+def test_what_a_capitalised_ordinary_word_names(text: str, locale: str, names: set[str]) -> None:
+    assert named_in(text, locale) == frozenset(names)
+
+
+def test_matthias_answered_with_matthew_in_a_quiz_option_is_still_caught() -> None:
+    """The Ukrainian half of the Matthias defect came back again on the
+    Acts course, in three quiz options — and must keep being refused."""
+    assert substituted_names(
+        "Матфий",
+        "Матвій",
+        source_locale="ru",
+        target_locale="uk",
+    ) == [("Матфий", "Матвій")]
 
 
 def test_a_translation_into_the_language_it_was_written_in_is_not_compared() -> None:

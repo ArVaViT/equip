@@ -148,13 +148,27 @@ four characters is invisible (which is why Rome, *Rom*, «Рим», has no
 row at all), and a form that shares a skeleton with an ordinary word of
 its own language does not belong here (which is why «Иудеи» does not,
 being "Jews" far more often than it is Judea).
+
+Where one exact form *is* two names, the words around it decide, and
+only where grammar does decide. The Acts course (2026-12-11) parked
+seven correct rows that the 6 077 had never contained: «из Филипп» is
+the genitive plural of the city and letter for letter the man, and «Сила
+Божия» (Acts 8:10) is a divine title spelt like Silas. The first is
+settled by the preposition in front of it, the second by the word after
+it or by the capital belonging to the sentence — see
+``_GOVERNS_THE_GENITIVE`` and ``_ALSO_AN_ORDINARY_WORD``. Neither rule
+touches a word anywhere else, which is what keeps «Урок 5. Филипп:» →
+*Philippi* caught. The same course showed the last gap on the
+exonerating side: Russian writes the place in a lower-case adjective
+(«иерусалимского пророка») that English prints as a name, and the
+lower-case word now counts as the source having said it.
 """
 
 from __future__ import annotations
 
 import re
 from html import unescape
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 from app.core.sanitize import strip_tags
 from app.schemas.locale import LOCALE_CODES, LanguageNotInTable
@@ -419,6 +433,99 @@ _NOT_PRINTED_HERE: Final[dict[str, dict[str, str]]] = {
     },
 }
 
+# Words one case ending away from being somebody else, settled by the
+# word in front of them.
+#
+# Russian declines Philippi as a plural, and its genitive plural is
+# «Филипп» — letter for letter the nominative of the man. «из Филипп»,
+# «до Филипп», «от Неаполя до Филипп» are the city, and every one of
+# them came back *Philippi*, correctly, and was refused as the apostle
+# answered with the city: six rows of the Acts course on 2026-12-11,
+# lessons 12 and 13 and a quiz, all correct. Ukrainian has the same
+# collision one letter shorter — «з Филип» is the city, «Филип» the man.
+#
+# What settles it is grammar, not likelihood. These prepositions govern
+# the genitive, and the man's genitive is «Филиппа» / «Филипа»; a bare
+# «Филипп» straight after one of them cannot be him. So there the word
+# is read as the city and only the city — in both directions, accusing
+# and exonerating alike — and anywhere else it is read exactly as
+# before, which is what keeps the lesson title «Урок 5. Филипп:» →
+# *Philippi*, the row this module was written for, caught.
+_GOVERNS_THE_GENITIVE: Final[dict[str, frozenset[str]]] = {
+    "ru": frozenset(
+        {
+            "из",
+            "до",
+            "от",
+            "у",
+            "близ",
+            "около",
+            "возле",
+            "вблизи",
+            "без",
+            "для",
+            "после",
+            "кроме",
+            "вокруг",
+            "против",
+            "среди",
+        }
+    ),
+    "uk": frozenset(
+        {
+            "з",
+            "із",
+            "зі",
+            "до",
+            "від",
+            "біля",
+            "коло",
+            "поблизу",
+            "без",
+            "для",
+            "після",
+            "крім",
+            "навколо",
+            "довкола",
+            "серед",
+            "проти",
+        }
+    ),
+}
+_GENITIVE_PLURAL_OF_A_PLACE: Final[dict[str, dict[str, str]]] = {
+    "ru": {"филипп": "philippi"},
+    "uk": {"филип": "philippi"},
+}
+
+# Forms that are also ordinary words of their own language, and are
+# capitalised for a reason that has nothing to do with a name.
+#
+# «Сила» is Silas and it is *power*. Mid-sentence and capitalised it is
+# almost always Silas — which is why the live catalogue never tripped on
+# it — except in a divine title: Acts 8:10, «это Сила Божия, называемая
+# Великой», came back "the Power of God", correctly, and was refused as
+# Silas going missing (2026-12-11, lesson 6). At the start of a sentence
+# the capital says nothing at all: «Силы у них не было».
+#
+# So these forms, read strictly, name nobody where the capital is
+# explained otherwise: opening a sentence, or followed by the genitive
+# of God, the Lord or the Spirit. Read loosely they still name Silas —
+# that reading only ever excuses. The cost is stated plainly: «Силу»
+# at the head of a sentence and replaced by somebody else will not be
+# seen. Silence is the direction this module errs in.
+#
+# «Тиран» is the Ukrainian Tyrannus and the Ukrainian *tyrant*; Russian
+# spells the man «Тиранн», but doubling is spelling and not sound, so
+# «Тиран» reaches the same row there too.
+_ALSO_AN_ORDINARY_WORD: Final[dict[str, frozenset[str]]] = {
+    "ru": frozenset({"сила", "силы", "силе", "силу", "силой", "тиран", "тирана", "тирану", "тираном"}),
+    "uk": frozenset({"сила", "сили", "силу", "силою", "тиран", "тирана", "тирану", "тираном"}),
+}
+_DIVINE_GENITIVE: Final[dict[str, tuple[str, ...]]] = {
+    "ru": ("бож", "бог", "господ", "дух", "свят", "всевышн", "христ"),
+    "uk": ("бож", "бог", "господ", "дух", "свят", "всевишн", "христ"),
+}
+
 
 def _verify_every_name_is_written_in_every_language(locales: tuple[str, ...]) -> None:
     """Refuse to load a table that is narrower than the roster.
@@ -494,6 +601,17 @@ def _index() -> tuple[_Table, _Table]:
 
 
 _EXACT, _STEMS = _index()
+
+#: locale → name → the skeletons of every form of it, the reverse of
+#: ``_EXACT``. Read by the lower-case exoneration, which starts from the
+#: name and looks for a word.
+_FORMS: Final[dict[str, dict[str, tuple[str, ...]]]] = {
+    locale: {
+        key: tuple(sorted(skeleton for skeleton, keys in table.items() if key in keys))
+        for key in {key for keys in table.values() for key in keys}
+    }
+    for locale, table in _EXACT.items()
+}
 
 
 def _printed() -> dict[str, dict[str, str]]:
@@ -601,37 +719,112 @@ def capitalised_words(text: str, locale: str) -> list[tuple[str, int]]:
     Public because ``person_names`` reads the same words with the same
     citations blanked, and asks a different question about them.
     """
+    return [
+        (match.group(0), match.start()) for match in _WORD_RE.finditer(_prose(text, locale)) if _is_capitalised(match)
+    ]
+
+
+def _prose(text: str, locale: str) -> str:
+    """``text`` as words: tags off, entities decoded, citations blanked."""
     # Entities decoded before anything reads a word. The catalogue
     # writes a reference as ``1&nbsp;Тимофею 1:3``, and ``strip_tags``
     # leaves the entity standing — so the citation blanker saw a digit
     # followed by an ampersand, declined to call it a book, and this
     # module read the name of a letter as the naming of a man.
-    prose = _blank_citations(unescape(strip_tags(text) if "<" in text else text), locale)
-    found: list[tuple[str, int]] = []
-    for match in _WORD_RE.finditer(prose):
-        word = match.group(0)
-        if word[0].isupper() and not word.isupper():
-            found.append((word, match.start()))
-    return found
+    return _blank_citations(unescape(strip_tags(text) if "<" in text else text), locale)
 
 
-def _tokens(text: str, locale: str) -> list[tuple[str, str, int]]:
+def _is_capitalised(match: re.Match[str]) -> bool:
+    word = match.group(0)
+    return word[0].isupper() and not word.isupper()
+
+
+class _Token(NamedTuple):
+    word: str
+    skeleton: str
+    offset: int
+    written_in: str
+    #: The one row the grammar around this word allows, where it allows
+    #: only one — «из Филипп» is the city. ``None`` everywhere else.
+    settled: frozenset[str] | None
+    #: An ordinary word capitalised for a reason other than a name —
+    #: «Сила Божия», a sentence opening with «Силы». Strict reading
+    #: skips it; loose reading does not.
+    ordinary_here: bool
+
+
+def _tokens(text: str, locale: str) -> list[_Token]:
     """The same words, reduced to skeletons, minus the ones too short to
-    identify anybody.
+    identify anybody, each with what the words around it settle.
 
     The floor belongs here rather than in ``capitalised_words``: it is a
     fact about ``term_memory``'s comparison, not about the text, and the
     check that reads a spelling literally is not subject to it.
     """
-    found: list[tuple[str, str, int]] = []
-    for word, offset in capitalised_words(text, locale):
+    prose = _prose(text, locale)
+    matches = list(_WORD_RE.finditer(prose))
+    governs = _GOVERNS_THE_GENITIVE.get(locale, frozenset())
+    places = _GENITIVE_PLURAL_OF_A_PLACE.get(locale, {})
+    ordinary = _ALSO_AN_ORDINARY_WORD.get(locale, frozenset())
+    found: list[_Token] = []
+    for index, match in enumerate(matches):
+        if not _is_capitalised(match):
+            continue
+        word = match.group(0)
         skeleton = _skeleton(word)
-        if len(skeleton) >= _MIN_SKELETON:
-            found.append((word, skeleton, offset))
+        if len(skeleton) < _MIN_SKELETON:
+            continue
+        folded = word.casefold()
+        settled: frozenset[str] | None = None
+        place = places.get(folded)
+        if place is not None and index > 0 and _adjacent(prose, matches[index - 1], match):
+            if matches[index - 1].group(0).casefold() in governs:
+                settled = frozenset({place})
+        ordinary_here = folded in ordinary and (
+            _opens_a_sentence(prose, match.start())
+            or (
+                index + 1 < len(matches)
+                and _adjacent(prose, match, matches[index + 1])
+                and matches[index + 1].group(0).casefold().startswith(_DIVINE_GENITIVE.get(locale, ()))
+            )
+        )
+        found.append(_Token(word, skeleton, match.start(), locale, settled, ordinary_here))
     return found
 
 
-def _named(tokens: list[tuple[str, str, int]], locale: str, *, strict: bool) -> list[tuple[str, int, frozenset[str]]]:
+def _adjacent(prose: str, before: re.Match[str], after: re.Match[str]) -> bool:
+    """Two words with nothing but space between them — no comma, no
+    full stop. «до, Филипп» is not «до Филипп». Any amount of space,
+    because ``strip_tags`` leaves one where «до <em>Филипп</em>» had a
+    tag."""
+    return prose[before.end() : after.start()].isspace()
+
+
+#: What may stand between the start of a sentence and its first word:
+#: spaces, an opening quotation mark or bracket, a dash of dialogue.
+_LEAD_IN: Final[str] = " \t«“„\"'([—–-"
+_SENTENCE_END: Final[str] = ".!?…:;"
+
+
+def _opens_a_sentence(prose: str, start: int) -> bool:
+    """Whether the capital at ``start`` is the sentence's and not the word's.
+
+    The start of the text, a stop, or a break in the text — a newline, or
+    the run of spaces ``strip_tags`` leaves where one block ended and the
+    next began, so a heading counts as its own sentence.
+    """
+    position = start
+    spaces = 0
+    while position > 0 and prose[position - 1] in _LEAD_IN + "\n\r ":
+        position -= 1
+        if prose[position] in "\n\r":
+            return True
+        if prose[position].isspace():
+            spaces += 1
+    return position == 0 or prose[position - 1] in _SENTENCE_END or spaces > 1
+
+
+def _named(tokens: list[_Token], locale: str, *, strict: bool) -> list[tuple[str, int, frozenset[str]]]:
     """Which names in the table these words use, word by word.
 
     Returned per word rather than per name because a word that fits two
@@ -657,9 +850,22 @@ def _named(tokens: list[tuple[str, str, int]], locale: str, *, strict: bool) -> 
     one*. Being easy to clear is the point — a transliteration, an
     inflection, a spelling this table never thought of all count as the
     name surviving, and none of them is a substitution.
+
+    The words around a token are consulted first, and only for the
+    language they are in. Grammar that settles a word — «из Филипп» —
+    settles it for both readings; a capital that is explained otherwise —
+    «Сила Божия» — only keeps the word out of the strict one.
     """
     found: list[tuple[str, int, frozenset[str]]] = []
-    for word, skeleton, offset in tokens:
+    for word, skeleton, offset, written_in, settled, ordinary_here in tokens:
+        # Only in the language the words are written in: «из» is a
+        # Russian preposition, and reading a Russian word in the English
+        # column has no grammar around it to consult.
+        if settled is not None and written_in == locale:
+            found.append((word, offset, settled))
+            continue
+        if strict and ordinary_here and written_in == locale:
+            continue
         keys = _EXACT[locale].get(skeleton)
         if keys is None and not strict:
             keys = _STEMS[locale].get(_stem(skeleton))
@@ -777,19 +983,70 @@ def substituted_names(
         kept |= keys
 
     missing = sorted(
-        (offset, word) for word, offset, keys in _named(source_words, source_locale, strict=True) if not (keys & kept)
+        (offset, word, keys)
+        for word, offset, keys in _named(source_words, source_locale, strict=True)
+        if not (keys & kept)
     )
     # A word is a new name only when *none* of the rows it could be was
     # already named. "Saul" is two rows in English, and a source that
     # named either of them is a source this word does not contradict.
     appeared = sorted(
-        (offset, word)
+        (offset, word, keys)
         for word, offset, keys in _named(target_words, target_locale, strict=True)
         if not (keys & already)
     )
     if not missing or not appeared:
         return []
-    return _pair_up(missing, len(source), appeared, len(translation))[:_MAX_REPORTED]
+    # The last and widest exoneration, asked only of the few names still
+    # standing: the other side said it in lower case. Russian writes
+    # «иерусалимского пророка» and «фараон», English writes "a Jerusalem
+    # prophet" and "Pharaoh" — the place and the title were there all
+    # along, in words no capital marks as a name. Measured on the Acts
+    # course: «Павел берёт Силу, иерусалимского пророка» rendered "a
+    # Jerusalem prophet" was the new name in a «Филипп → Jerusalem» flag.
+    in_lower_source = _said_in_lower_case(source, source_locale, frozenset().union(*(k for _o, _w, k in appeared)))
+    in_lower_target = _said_in_lower_case(translation, target_locale, frozenset().union(*(k for _o, _w, k in missing)))
+    missing_words = [(offset, word) for offset, word, keys in missing if not (keys & in_lower_target)]
+    appeared_words = [(offset, word) for offset, word, keys in appeared if not (keys & in_lower_source)]
+    if not missing_words or not appeared_words:
+        return []
+    return _pair_up(missing_words, len(source), appeared_words, len(translation))[:_MAX_REPORTED]
+
+
+def _said_in_lower_case(text: str, locale: str, keys: frozenset[str]) -> frozenset[str]:
+    """Which of ``keys`` ``text`` mentions in a word without a capital.
+
+    Russian and Ukrainian do not capitalise the adjective of a place or
+    the title of a king — «иерусалимский», «египетский», «фараон» — and
+    English and German print the same thing as a name. Only ever used to
+    excuse, and only for the handful of names a row is about to be
+    accused over, so its generosity is bounded: a word counts when it
+    begins with the stem of one of the name's forms (the adjective) or
+    sounds like one under ``term_memory``'s measured threshold (the
+    title, in any case).
+    """
+    if not keys:
+        return frozenset()
+    forms = [(key, skeleton) for key in keys for skeleton in _FORMS.get(locale, {}).get(key, ())]
+    if not forms:
+        return frozenset()
+    found: set[str] = set()
+    for match in _WORD_RE.finditer(_prose(text, locale)):
+        word = match.group(0)
+        if not word[0].islower():
+            continue
+        skeleton = _skeleton(word)
+        if len(skeleton) < _MIN_SKELETON:
+            continue
+        for key, form in forms:
+            if key in found:
+                continue
+            stem = _stem(form)
+            if (len(stem) >= _MIN_SKELETON and skeleton.startswith(stem)) or _similarity(
+                skeleton, form
+            ) >= _MIN_SIMILARITY:
+                found.add(key)
+    return frozenset(found)
 
 
 def _pair_up(
