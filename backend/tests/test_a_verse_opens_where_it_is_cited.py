@@ -238,3 +238,25 @@ def test_english_and_ukrainian_psalms_open_as_written(
         "Пс. 23:1": "Господь мій пастирь; не буду терпіти нужди.",
         "Пс. 22:1": "Боже мій, Боже мій, чом Ти мене опустив?",
     }
+
+
+def test_a_refused_english_verse_still_opens_in_the_named_king_james(
+    student_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The publisher is refusing this minute (a 429, not a 404). Translation
+    waits for the edition rather than store a lesson in two; the card stores
+    nothing and names its edition, so it shows the King James text, marked."""
+    import time
+
+    from app.services.bible import api_source
+
+    monkeypatch.setenv("YOUVERSION_API_KEY", "test-key")
+    monkeypatch.setattr(api_source, "_cache", {})
+    monkeypatch.setattr(api_source, "_refusing_until", time.monotonic() + 600)
+    r = student_client.post(
+        "/api/v1/scripture/passages", json={"texts": ["As John 3:16 says."]}, headers={"Accept-Language": "en"}
+    )
+    assert r.status_code == 200, r.text
+    [[passage]] = r.json()
+    assert passage["edition"] == "kjv"
+    assert passage["text"].startswith("For God so loved the world")

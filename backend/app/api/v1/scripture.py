@@ -89,11 +89,20 @@ def _plausible(ref: BibleRef) -> bool:
 
 
 def _verse(written: BibleRef, locale: str) -> tuple[str | None, str]:
-    """Same choice as ``canonical_for_display``, spelled out so the card can
-    name the edition: the API's, then the King James file for English only.
-    The Russian file is the Synodal text, not the edition Russian readers
-    are shown, so it is never shown here (it was also misaligned until #990
-    was rebuilt).
+    """The edition's verse, then the King James file for English only, with
+    the edition named on the card. The Russian file is the Synodal text,
+    not the edition Russian readers are shown, so it is never shown here
+    (it was also misaligned until #990 was rebuilt).
+
+    Deliberately not ``canonical_for_display``'s rule for English, which
+    since 2026-12-11 takes the King James file only when the edition's
+    silence is final and otherwise answers ``None`` so the row waits. That
+    rule exists because a translated row is *stored*: a refusal mid-lesson
+    left one lesson in two editions for good, unmarked. The card stores
+    nothing — a refusal is not cached here or on the page past the visit —
+    it says which edition it is quoting, and ``None`` would not mean "wait"
+    but an unlinked reference. A labelled King James verse for a minute is
+    the honest answer there.
 
     ``written`` is in the reader's numbering — it was parsed out of text in
     their language — and the lookup expects the platform's. Asked as it
