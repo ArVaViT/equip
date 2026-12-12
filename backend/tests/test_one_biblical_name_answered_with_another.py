@@ -402,7 +402,11 @@ def test_silas_answered_with_another_man_is_still_caught() -> None:
         ("Силы у них не было.", "ru", set()),
         # A heading is its own sentence: ``strip_tags`` leaves a run of
         # spaces where one block ended, and that is read as a stop.
-        ("<p>Павел уходит</p><h2>Сила и слабость</h2>", "ru", {"paul"}),
+        ("<p>Павел уходит</p><h2>Силы и слабости</h2>", "ru", {"paul"}),
+        # The nominative opening a sentence is Silas: «Сила же и Тимофей».
+        ("Сила остался в Берии.", "ru", {"silas"}),
+        # Acts 8:10 is quoted in both word orders.
+        ("Божия Сила, называемая Великой", "ru", set()),
         ("<h2>Сила Святого Духа</h2><p>Павел берёт Силу.</p>", "ru", {"paul", "silas"}),
         ("Павло бере Силу й вирушає.", "uk", {"paul", "silas"}),
         ("«це Сила Божа, що зветься Великою»", "uk", set()),
@@ -412,6 +416,117 @@ def test_silas_answered_with_another_man_is_still_caught() -> None:
 )
 def test_what_a_capitalised_ordinary_word_names(text: str, locale: str, names: set[str]) -> None:
     assert named_in(text, locale) == frozenset(names)
+
+
+@pytest.mark.parametrize(
+    ("source", "translation", "source_locale", "target_locale", "expected"),
+    [
+        # The word *power* beside a real swap excuses nothing.
+        (
+            "Павел берёт Силу и уходит в Сирию, проповедуя с силой.",
+            "Павло бере Варнаву і йде до Сирії, проповідуючи з силою.",
+            "ru",
+            "uk",
+            [("Силу", "Варнаву")],
+        ),
+        (
+            "Павел берёт Варнаву и с силой проповедует.",
+            "Павло бере Силу і з силою проповідує.",
+            "ru",
+            "uk",
+            [("Варнаву", "Силу")],
+        ),
+        # Nor does a word that merely begins with a name.
+        ("Марк уходит из Памфилии.", "Luke leaves Pamphylia, marking a break.", "ru", "en", [("Марк", "Luke")]),
+        # Silas opening a sentence as its subject, Acts 17:14 and 18:5.
+        (
+            "Сила и Тимофей остались в Верии.",
+            "Barnabas and Timothy stayed in Berea.",
+            "ru",
+            "en",
+            [("Сила", "Barnabas")],
+        ),
+        (
+            "Сила и Тимофей остались в Верии.",
+            "Варнава і Тимофій залишилися у Верії.",
+            "ru",
+            "uk",
+            [("Сила", "Варнава")],
+        ),
+        # «после» here is an adverb, and «Филипп» the man.
+        (
+            "Сначала говорил Пётр, а после Филипп рассказал о евнухе.",
+            "First Peter spoke, and afterwards Philippi told of the eunuch.",
+            "ru",
+            "en",
+            [("Филипп", "Philippi")],
+        ),
+        # The city the grammar settled, answered with the man.
+        (
+            "Из Филипп Павел идёт в Фессалонику.",
+            "From Philip Paul goes to Thessalonica.",
+            "ru",
+            "en",
+            [("Филипп", "Philip")],
+        ),
+        ("Из Филипп Павел идёт в Фессалонику.", "Від Филипа Павло йде до Солуні.", "ru", "uk", [("Филипп", "Филипа")]),
+    ],
+)
+def test_what_the_context_rules_must_not_excuse(
+    source: str, translation: str, source_locale: str, target_locale: str, expected: list[tuple[str, str]]
+) -> None:
+    assert (
+        substituted_names(
+            source,
+            translation,
+            source_locale=source_locale,  # type: ignore[arg-type]
+            target_locale=target_locale,  # type: ignore[arg-type]
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "translation"),
+    [
+        ("Река близ Филипп, где молилась Лидия.", "The river near Philippi where Lydia prayed."),
+        ("Письмо из «Филипп» пришло.", "A letter from Philippi came."),
+    ],
+)
+def test_the_city_after_a_preposition_in_more_shapes(source: str, translation: str) -> None:
+    assert substituted_names(source, translation, source_locale="ru", target_locale="en") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "locale", "keys", "said"),
+    [
+        ("Павел берёт иерусалимского пророка.", "ru", {"jerusalem"}, {"jerusalem"}),
+        ("Він бере єрусалимського пророка.", "uk", {"jerusalem"}, {"jerusalem"}),
+        ("галилейские рыбаки", "ru", {"galilee"}, {"galilee"}),
+        (
+            "They went to the market and married there; it petered out at the festival, a simple mark.",
+            "en",
+            {"mark", "mary", "peter", "festus"},
+            set(),
+        ),
+        (
+            "Сила Духа, маркировка, лука, фестиваль, иудеи, павлины, петрушка, тиран.",
+            "ru",
+            {"silas", "mark", "luke", "festus", "judas", "paul", "peter", "tyrannus"},
+            set(),
+        ),
+        ("силою, марка, фестиваль, юдеї, тиран, хоми.", "uk", {"silas", "mark", "festus", "tyrannus", "thomas"}, set()),
+        # «Тиран» is also *tyrant*, so its adjective is *tyrannical*.
+        ("тиранська влада, тиранский режим", "uk", {"tyrannus"}, set()),
+        ("тиранский режим", "ru", {"tyrannus"}, set()),
+    ],
+)
+def test_only_the_adjective_of_a_place_says_a_name_in_lower_case(
+    text: str, locale: str, keys: set[str], said: set[str]
+) -> None:
+    from app.services.translation.proper_names import _said_in_lower_case
+
+    assert _said_in_lower_case(text, locale, frozenset(keys)) == frozenset(said)
 
 
 def test_matthias_answered_with_matthew_in_a_quiz_option_is_still_caught() -> None:

@@ -161,7 +161,8 @@ touches a word anywhere else, which is what keeps «Урок 5. Филипп:» 
 *Philippi* caught. The same course showed the last gap on the
 exonerating side: Russian writes the place in a lower-case adjective
 («иерусалимского пророка») that English prints as a name, and the
-lower-case word now counts as the source having said it.
+lower-case adjective — and only an adjective of a place, see
+``_said_in_lower_case`` — now counts as the source having said it.
 """
 
 from __future__ import annotations
@@ -177,6 +178,7 @@ from app.services.bible.references import parse_references
 from app.services.translation.term_memory import (
     _MIN_SIMILARITY,
     _MIN_SKELETON,
+    _VOWELS,
     _first_consonant,
     _similarity,
     _skeleton,
@@ -451,6 +453,10 @@ _NOT_PRINTED_HERE: Final[dict[str, dict[str, str]]] = {
 # and exonerating alike — and anywhere else it is read exactly as
 # before, which is what keeps the lesson title «Урок 5. Филипп:» →
 # *Philippi*, the row this module was written for, caught.
+# Only prepositions that are never anything else. «после», «около»,
+# «против», «вокруг» are adverbs as often as prepositions — «а после
+# Филипп рассказал» is the man — so they are not here, and neither are
+# their Ukrainian counterparts or «коло», which is also a noun.
 _GOVERNS_THE_GENITIVE: Final[dict[str, frozenset[str]]] = {
     "ru": frozenset(
         {
@@ -459,15 +465,9 @@ _GOVERNS_THE_GENITIVE: Final[dict[str, frozenset[str]]] = {
             "от",
             "у",
             "близ",
-            "около",
-            "возле",
-            "вблизи",
             "без",
             "для",
-            "после",
             "кроме",
-            "вокруг",
-            "против",
             "среди",
         }
     ),
@@ -479,16 +479,10 @@ _GOVERNS_THE_GENITIVE: Final[dict[str, frozenset[str]]] = {
             "до",
             "від",
             "біля",
-            "коло",
-            "поблизу",
             "без",
             "для",
-            "після",
             "крім",
-            "навколо",
-            "довкола",
             "серед",
-            "проти",
         }
     ),
 }
@@ -520,6 +514,22 @@ _GENITIVE_PLURAL_OF_A_PLACE: Final[dict[str, dict[str, str]]] = {
 _ALSO_AN_ORDINARY_WORD: Final[dict[str, frozenset[str]]] = {
     "ru": frozenset({"сила", "силы", "силе", "силу", "силой", "тиран", "тирана", "тирану", "тираном"}),
     "uk": frozenset({"сила", "сили", "силу", "силою", "тиран", "тирана", "тирану", "тираном"}),
+}
+# The nominative is the exception to the sentence-opening rule. In Acts
+# Silas opens sentences as the subject — «Сила же и Тимофей» (18:5),
+# «Сила и Тимофей остались в Верии» (17:14) — so «Сила» at the head of a
+# sentence is read as him unless a divine genitive or adjective is
+# beside it. The oblique cases at the head of a sentence are far more
+# often *power* («Силы у них не было») than an object fronted for style.
+_A_NAME_EVEN_OPENING_A_SENTENCE: Final[dict[str, frozenset[str]]] = {
+    "ru": frozenset({"сила"}),
+    "uk": frozenset({"сила"}),
+}
+#: The adjective in front, «Божия Сила» — the word order Acts 8:10 is
+#: also quoted in.
+_DIVINE_ADJECTIVE: Final[dict[str, tuple[str, ...]]] = {
+    "ru": ("бож", "господн"),
+    "uk": ("бож", "господн"),
 }
 _DIVINE_GENITIVE: Final[dict[str, tuple[str, ...]]] = {
     "ru": ("бож", "бог", "господ", "дух", "свят", "всевышн", "христ"),
@@ -601,17 +611,6 @@ def _index() -> tuple[_Table, _Table]:
 
 
 _EXACT, _STEMS = _index()
-
-#: locale → name → the skeletons of every form of it, the reverse of
-#: ``_EXACT``. Read by the lower-case exoneration, which starts from the
-#: name and looks for a word.
-_FORMS: Final[dict[str, dict[str, tuple[str, ...]]]] = {
-    locale: {
-        key: tuple(sorted(skeleton for skeleton, keys in table.items() if key in keys))
-        for key in {key for keys in table.values() for key in keys}
-    }
-    for locale, table in _EXACT.items()
-}
 
 
 def _printed() -> dict[str, dict[str, str]]:
@@ -781,11 +780,19 @@ def _tokens(text: str, locale: str) -> list[_Token]:
             if matches[index - 1].group(0).casefold() in governs:
                 settled = frozenset({place})
         ordinary_here = folded in ordinary and (
-            _opens_a_sentence(prose, match.start())
+            (
+                folded not in _A_NAME_EVEN_OPENING_A_SENTENCE.get(locale, frozenset())
+                and _opens_a_sentence(prose, match.start())
+            )
             or (
                 index + 1 < len(matches)
                 and _adjacent(prose, match, matches[index + 1])
                 and matches[index + 1].group(0).casefold().startswith(_DIVINE_GENITIVE.get(locale, ()))
+            )
+            or (
+                index > 0
+                and _adjacent(prose, matches[index - 1], match)
+                and matches[index - 1].group(0).casefold().startswith(_DIVINE_ADJECTIVE.get(locale, ()))
             )
         )
         found.append(_Token(word, skeleton, match.start(), locale, settled, ordinary_here))
@@ -796,8 +803,10 @@ def _adjacent(prose: str, before: re.Match[str], after: re.Match[str]) -> bool:
     """Two words with nothing but space between them — no comma, no
     full stop. «до, Филипп» is not «до Филипп». Any amount of space,
     because ``strip_tags`` leaves one where «до <em>Филипп</em>» had a
-    tag."""
-    return prose[before.end() : after.start()].isspace()
+    tag, and a quotation mark either side: «из «Филипп»» is still the
+    preposition and its noun."""
+    gap = prose[before.end() : after.start()]
+    return bool(gap) and any(char.isspace() for char in gap) and not gap.strip(" \t\n\r\u00a0«»“”„\"'")
 
 
 #: What may stand between the start of a sentence and its first word:
@@ -858,11 +867,14 @@ def _named(tokens: list[_Token], locale: str, *, strict: bool) -> list[tuple[str
     """
     found: list[tuple[str, int, frozenset[str]]] = []
     for word, skeleton, offset, written_in, settled, ordinary_here in tokens:
-        # Only in the language the words are written in: «из» is a
-        # Russian preposition, and reading a Russian word in the English
-        # column has no grammar around it to consult.
-        if settled is not None and written_in == locale:
-            found.append((word, offset, settled))
+        # Settled once, in the language the words are written in. Read
+        # in another column the same letters would come back as the
+        # other name — «Филипп» is *Philip* in the English column — and
+        # quietly excuse the very reversal the grammar just ruled out:
+        # «из Филипп» rendered "from Philip".
+        if settled is not None:
+            if written_in == locale:
+                found.append((word, offset, settled))
             continue
         if strict and ordinary_here and written_in == locale:
             continue
@@ -997,11 +1009,11 @@ def substituted_names(
     )
     if not missing or not appeared:
         return []
-    # The last and widest exoneration, asked only of the few names still
-    # standing: the other side said it in lower case. Russian writes
-    # «иерусалимского пророка» and «фараон», English writes "a Jerusalem
-    # prophet" and "Pharaoh" — the place and the title were there all
-    # along, in words no capital marks as a name. Measured on the Acts
+    # The last exoneration, asked only of the few names still standing:
+    # the other side said the place as a lower-case adjective. Russian
+    # writes «иерусалимского пророка», English "a Jerusalem prophet" —
+    # the place was there all along, in a word no capital marks as a
+    # name. Measured on the Acts
     # course: «Павел берёт Силу, иерусалимского пророка» rendered "a
     # Jerusalem prophet" was the new name in a «Филипп → Jerusalem» flag.
     in_lower_source = _said_in_lower_case(source, source_locale, frozenset().union(*(k for _o, _w, k in appeared)))
@@ -1014,21 +1026,44 @@ def substituted_names(
 
 
 def _said_in_lower_case(text: str, locale: str, keys: frozenset[str]) -> frozenset[str]:
-    """Which of ``keys`` ``text`` mentions in a word without a capital.
+    """Which of ``keys`` ``text`` mentions as a lower-case adjective.
 
-    Russian and Ukrainian do not capitalise the adjective of a place or
-    the title of a king — «иерусалимский», «египетский», «фараон» — and
-    English and German print the same thing as a name. Only ever used to
+    Russian and Ukrainian do not capitalise the adjective of a place —
+    «иерусалимский», «египетский», «галилейский» — and English prints
+    the same thing as a name: "a Jerusalem prophet". Only ever used to
     excuse, and only for the handful of names a row is about to be
-    accused over, so its generosity is bounded: a word counts when it
-    begins with the stem of one of the name's forms (the adjective) or
-    sounds like one under ``term_memory``'s measured threshold (the
-    title, in any case).
+    accused over.
+
+    Deliberately narrow, because anything looser excuses real
+    substitutions: an earlier version that also accepted words that
+    merely *began* with a name or *sounded* like one read «силою» as
+    Silas, "marking" as Mark and "married" as Mary, and let «Силу» →
+    «Варнаву» through on the strength of the word *power* nearby. So a
+    word counts only when it is the name's base — at least five letters,
+    trailing vowels off — followed straight away by the adjective suffix
+    ``-ск-`` / ``-ськ-``, and never for a form that is also an ordinary
+    word of the language.
     """
     if not keys:
         return frozenset()
-    forms = [(key, skeleton) for key in keys for skeleton in _FORMS.get(locale, {}).get(key, ())]
-    if not forms:
+    ordinary = {_skeleton(word) for word in _ALSO_AN_ORDINARY_WORD.get(locale, frozenset())}
+    bases: list[tuple[str, str]] = []
+    for key in keys:
+        # From the dictionary form only: an adjective is built on the
+        # nominative's base, and an oblique form read as one is how
+        # «Петру» + ``ska`` made «петрушка» Peter's.
+        printed = _PRINTED.get(locale, {}).get(key)
+        if printed is None:
+            continue
+        form = _skeleton(printed)
+        if form in ordinary:
+            continue
+        # The ending off — one vowel («Галилея» → ``halilei`` +
+        # ``skie``) or every one («Антиохия» → ``antioh`` + ``iski``).
+        for base in {form, _stem(form), form.rstrip("".join(_VOWELS))}:
+            if len(base) >= _ADJECTIVE_BASE:
+                bases.append((key, base))
+    if not bases:
         return frozenset()
     found: set[str] = set()
     for match in _WORD_RE.finditer(_prose(text, locale)):
@@ -1036,17 +1071,19 @@ def _said_in_lower_case(text: str, locale: str, keys: frozenset[str]) -> frozens
         if not word[0].islower():
             continue
         skeleton = _skeleton(word)
-        if len(skeleton) < _MIN_SKELETON:
-            continue
-        for key, form in forms:
-            if key in found:
-                continue
-            stem = _stem(form)
-            if (len(stem) >= _MIN_SKELETON and skeleton.startswith(stem)) or _similarity(
-                skeleton, form
-            ) >= _MIN_SIMILARITY:
+        for key, base in bases:
+            if skeleton.startswith(base) and _PLACE_ADJECTIVE_SUFFIX.match(skeleton, len(base)):
                 found.add(key)
     return frozenset(found)
+
+
+#: The shortest base an adjective is read from. Four letters lets
+#: «петрушка» (``petruska``) be Peter's; five is where the measured
+#: places — ``ierusalim``, ``ehipet``, ``halilei``, ``korinf`` — all are.
+_ADJECTIVE_BASE: Final[int] = 5
+#: ``-ск-`` straight after the base, or after one linking vowel:
+#: «антиохийский» is ``antioh`` + ``iski``.
+_PLACE_ADJECTIVE_SUFFIX: Final[re.Pattern[str]] = re.compile(r"[aeiou]?sk")
 
 
 def _pair_up(
