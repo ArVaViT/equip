@@ -29,6 +29,7 @@ from app.schemas.quiz import (
     QuizBody,
     QuizCreate,
     QuizEditorResponse,
+    QuizQuestionCreate,
     QuizReplace,
     QuizResponse,
     QuizStudentResponse,
@@ -46,6 +47,7 @@ from app.services.translation.pipeline_hooks import (
 from app.services.translation.resolve_for_display import (
     build_localized_quiz_student_response,
     build_quiz_response_from_cv,
+    fetch_quiz_explanations,
     resolve_chapter_locale_context,
 )
 
@@ -104,8 +106,17 @@ def get_chapter_quiz(
         # strip ``is_correct`` on the way out. No extra attempts either —
         # those are the reader's, and the editor shows the quiz's own limit.
         correct = {o.id: bool(o.is_correct) for q in quiz.questions for o in q.options}
+        # And the explanation, which the student shape leaves out.
+        explanations = fetch_quiz_explanations(
+            db,
+            [str(q.id) for q in quiz.questions],
+            display_locale=ctx.source_locale,
+            source_locale=ctx.source_locale,
+            prefer_human=True,
+        )
         editor = QuizEditorResponse.model_validate(source_resp.model_dump())
         for question in editor.questions:
+            question.explanation = explanations.get(str(question.id))
             for option in question.options:
                 option.is_correct = correct.get(option.id, False)
         return JSONResponse(content=jsonable_encoder(editor), headers={"Vary": "Accept-Language"})
@@ -215,7 +226,7 @@ def _build_quiz_tree(
     )
     db.add(quiz)
 
-    questions_with_options: list[tuple[QuizQuestion, str, list[tuple[QuizOption, str]]]] = []
+    questions_with_options: list[tuple[QuizQuestion, QuizQuestionCreate, list[tuple[QuizOption, str]]]] = []
     for q_data in data.questions:
         question_id = uuid.uuid4()
         question = QuizQuestion(
@@ -236,7 +247,7 @@ def _build_quiz_tree(
             )
             db.add(opt)
             question_options.append((opt, o_data.option_text))
-        questions_with_options.append((question, q_data.question_text, question_options))
+        questions_with_options.append((question, q_data, question_options))
 
     db.flush()
     fallback_locale = course_source_locale_for_chapter(db, chapter_id)
@@ -248,14 +259,17 @@ def _build_quiz_tree(
         authored_by=teacher.id,
         texts={"title": data.title, "description": data.description},
     )
-    for question, q_text, options in questions_with_options:
+    for question, q_data, options in questions_with_options:
+        # A question without an explanation writes no row for it
+        # (``dual_write`` skips an empty text), so there is nothing for the
+        # translation pipeline to wait for.
         dual_write_entity_content(
             db,
             entity_type="quiz_question",
             entity_id=str(question.id),
             fallback_locale=fallback_locale,
             authored_by=teacher.id,
-            texts={"question_text": q_text},
+            texts={"question_text": q_data.question_text, "explanation": q_data.explanation},
         )
         for opt, o_text in options:
             dual_write_entity_content(

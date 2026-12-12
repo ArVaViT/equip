@@ -32,7 +32,7 @@ _CLONABLE_TEXT_FIELDS: dict[str, tuple[str, ...]] = {
     "chapter": ("title",),
     "chapter_block": ("content",),
     "quiz": ("title", "description"),
-    "quiz_question": ("question_text",),
+    "quiz_question": ("question_text", "explanation"),
     "quiz_option": ("option_text",),
     "assignment": ("title", "description"),
     "rubric": ("title",),

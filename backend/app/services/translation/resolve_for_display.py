@@ -875,7 +875,10 @@ def _fetch_quiz_tree_texts(
             db,
             entity_type="quiz_question",
             entity_ids=question_ids,
-            fields=["question_text"],
+            # ``explanation`` rides along in the same statement. The student
+            # builder below leaves it out on purpose; see
+            # ``fetch_quiz_explanations``.
+            fields=["question_text", "explanation"],
             display_locale=display_locale,
             source_locale=source_locale,
             prefer_human=prefer_human,
@@ -953,6 +956,40 @@ def build_localized_quiz_student_response(
     )
 
 
+def fetch_quiz_explanations(
+    db: Session,
+    question_ids: list[str],
+    *,
+    display_locale: LocaleCode,
+    source_locale: LocaleCode,
+    prefer_human: bool = False,
+) -> dict[str, str]:
+    """``{question_id: explanation}`` for the questions that have one.
+
+    Kept out of ``build_localized_quiz_student_response`` on purpose: that
+    is the shape a student is handed BEFORE answering, and an explanation
+    says which answer is right. Whoever calls this decides that the reader
+    may see it — the teacher's editor, or a finished attempt on a quiz
+    whose right answers are shown (``persist_answers``).
+
+    Resolved like every other text a reader gets: in their language or
+    not at all (``fallback="auto"``). An explanation not yet translated is
+    left out rather than shown in the author's language.
+    """
+    if not question_ids:
+        return {}
+    texts = fetch_cv_entity_texts_with_fallback(
+        db,
+        entity_type="quiz_question",
+        entity_ids=question_ids,
+        fields=["explanation"],
+        display_locale=display_locale,
+        source_locale=source_locale,
+        prefer_human=prefer_human,
+    )
+    return {qid: text for (qid, _field), text in texts.items() if text and text.strip()}
+
+
 def build_quiz_response_from_cv(
     db: Session,
     quiz: Quiz,
@@ -990,6 +1027,7 @@ def build_quiz_response_from_cv(
                 "order_index": qn.order_index,
                 "points": qn.points,
                 "min_words": qn.min_words,
+                "explanation": question_texts.get((qid, "explanation")) or None,
                 "options": new_opts,
             }
         )

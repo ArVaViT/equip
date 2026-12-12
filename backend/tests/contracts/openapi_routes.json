@@ -3646,6 +3646,10 @@
     "path": "/api/v1/quizzes/{quiz_id}/submit",
     "params": [
       [
+        "Accept-Language",
+        "header"
+      ],
+      [
         "quiz_id",
         "path"
       ]

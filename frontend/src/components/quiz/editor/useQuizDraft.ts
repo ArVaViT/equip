@@ -96,6 +96,7 @@ export function useQuizDraft({
         .map((qu) => ({
           ...qu,
           min_words: qu.min_words ?? null,
+          explanation: qu.explanation ?? "",
           options: qu.options
             .sort((a, b) => a.order_index - b.order_index)
             .map((o) => ({ ...o, is_correct: !!o.is_correct })),

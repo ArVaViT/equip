@@ -202,6 +202,7 @@ describe("saving a quiz students have already taken", () => {
         order_index: 0,
         points: 1,
         min_words: null,
+        explanation: null,
         options: [
           { id: "o1", option_text: "Пять", is_correct: false, order_index: 0 },
           { id: "o2", option_text: "Шесть", is_correct: true, order_index: 1 },
@@ -215,6 +216,25 @@ describe("saving a quiz students have already taken", () => {
     expect(deleteQuiz).not.toHaveBeenCalled()
     expect(confirm).not.toHaveBeenCalled()
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Тест сохранён", variant: "success" }))
+  })
+
+  it("an explanation typed under a question is saved with that question", async () => {
+    const user = userEvent.setup()
+    await renderSavedQuiz()
+    saveQuizQuestion.mockResolvedValue(savedQuiz())
+
+    // One field per question, named for what it is.
+    const fields = screen.getAllByLabelText(i18n.t("quizEditor.questions.explanationLabel"))
+    expect(fields).toHaveLength(2)
+    await user.type(fields[0]!, "Быт 1:31.")
+    await user.click(saveButton())
+
+    await waitFor(() => expect(saveQuizQuestion).toHaveBeenCalledTimes(1))
+    expect(saveQuizQuestion).toHaveBeenCalledWith(
+      "q1",
+      expect.objectContaining({ explanation: "Быт 1:31." }),
+      "chap-1",
+    )
   })
 
   it("moving the right answer is one request with both options — the server never sees a question without one", async () => {
@@ -298,7 +318,7 @@ describe("saving a quiz students have already taken", () => {
     await waitFor(() => expect(replaceQuiz).toHaveBeenCalledTimes(1))
     const [oldId, body, chapterId, opts] = replaceQuiz.mock.calls[0]! as [
       string,
-      { title: string; questions: Array<{ options: unknown[] }> },
+      { title: string; questions: Array<{ options: unknown[]; explanation?: string | null }> },
       string,
       { force: boolean },
     ]
@@ -307,6 +327,8 @@ describe("saving a quiz students have already taken", () => {
     expect(opts).toEqual({ force: true })
     expect(body.title).toBe("Бытие 1")
     expect(body.questions[0]!.options).toHaveLength(2)
+    // The rebuild carries every question's explanation (here: none, said as null).
+    expect(body.questions[0]!.explanation).toBeNull()
     expect(body).not.toHaveProperty("chapter_id")
     // Never the two-step rebuild that could leave two quizzes on the lesson.
     expect(createQuiz).not.toHaveBeenCalled()

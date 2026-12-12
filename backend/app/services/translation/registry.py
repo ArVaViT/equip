@@ -420,7 +420,10 @@ REGISTRY: dict[EntityType, EntityRegistration] = {
     ),
     "quiz_question": EntityRegistration(
         entity_type="quiz_question",
-        fields=(FieldSpec("question_text", "quiz_question"),),
+        # ``explanation`` is optional. A question without one has no row,
+        # ``entity_field_specs`` drops a field with no text, and so neither
+        # the plan nor the publication check ever asks for it.
+        fields=(FieldSpec("question_text", "quiz_question"), FieldSpec("explanation", "plain")),
         resolve_course=_resolve_course_via_question,
         build_context=lambda _q, c: f"Quiz question in course «{c.title}»",
     ),

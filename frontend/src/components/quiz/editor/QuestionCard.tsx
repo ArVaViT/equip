@@ -240,6 +240,28 @@ export function QuestionCard({
                 {t("quizEditor.questions.essayHint")}
               </p>
             )}
+
+            {/* Why the right answer is right. The student reads it beside
+                the verdict after submitting — the moment they want it —
+                and never before (the server leaves it out of the quiz
+                being answered, and out of an exam entirely). */}
+            <div className="space-y-1">
+              <Label htmlFor={`explanation-${q.id}`} className="text-xs text-ink-muted">
+                {t("quizEditor.questions.explanationLabel")}
+              </Label>
+              <GrowingTextarea
+                id={`explanation-${q.id}`}
+                value={q.explanation}
+                onChange={(value) => onUpdate({ explanation: value })}
+                placeholder={t("quizEditor.questions.explanationPlaceholder")}
+                maxLength={EXPLANATION_MAX_LENGTH}
+                describedBy={`explanation-hint-${q.id}`}
+                small
+              />
+              <p id={`explanation-hint-${q.id}`} className="text-xs text-ink-muted">
+                {t("quizEditor.questions.explanationHint")}
+              </p>
+            </div>
           </div>
         </div>
       </CardContent>
@@ -247,17 +269,26 @@ export function QuestionCard({
   )
 }
 
+/** Mirrors ``EXPLANATION_MAX_LENGTH`` in ``backend/app/schemas/quiz.py``. */
+const EXPLANATION_MAX_LENGTH = 4000
+
 function GrowingTextarea({
   value,
   onChange,
   placeholder,
   small = false,
+  id,
+  maxLength,
+  describedBy,
 }: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
   /** The answer options' size: a step smaller than the question. */
   small?: boolean
+  id?: string
+  maxLength?: number
+  describedBy?: string
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   // Height follows the text on every change (and on mount, for a long
@@ -288,7 +319,10 @@ function GrowingTextarea({
   return (
     <Textarea
       ref={ref}
+      id={id}
       rows={1}
+      maxLength={maxLength}
+      aria-describedby={describedBy}
       value={value}
       // Enter makes a new line: the quiz a student takes shows line breaks
       // (`whitespace-pre-line`), so they are the teacher's to use.

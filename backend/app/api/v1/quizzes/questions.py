@@ -62,7 +62,7 @@ from app.schemas.quiz import (
     QuizResponse,
     validate_answerable,
 )
-from app.services.content_versions import dual_write_entity_content
+from app.services.content_versions import delete_entity_field_cv_rows, dual_write_entity_content
 from app.services.translation.pipeline_hooks import reconcile_entity_if_course_published
 from app.services.translation.resolve_for_display import build_quiz_response_from_cv
 
@@ -133,6 +133,30 @@ def _refuse_if_unanswerable(db: Session, question: QuizQuestion) -> None:
         ) from exc
 
 
+def _write_explanation(
+    db: Session, question: QuizQuestion, explanation: str | None, *, source_locale: str | None, author: UUID
+) -> None:
+    """Record the question's explanation, or remove it when ``None``.
+
+    Removal is its own write: ``dual_write`` skips an empty text so that a
+    save which did not mention a field cannot erase it, and that leaves it
+    no way to say "the teacher deleted this". An explanation is optional,
+    so deleting it has to be possible.
+    """
+    if explanation is None:
+        delete_entity_field_cv_rows(db, entity_type="quiz_question", entity_id=str(question.id), field="explanation")
+        return
+    dual_write_entity_content(
+        db,
+        entity_type="quiz_question",
+        entity_id=str(question.id),
+        fallback_locale=source_locale,
+        authored_by=author,
+        only_fields={"explanation"},
+        texts={"explanation": explanation},
+    )
+
+
 def _quiz_response(db: Session, quiz_id: UUID) -> QuizResponse:
     """Reload the whole quiz the way create and update return it.
 
@@ -159,6 +183,8 @@ def update_quiz_question(
 
     patch = data.model_dump(exclude_unset=True)
     text = patch.pop("question_text", None)
+    explanation_sent = "explanation" in patch
+    explanation = patch.pop("explanation", None)
     _refuse_type_change_if_answered(db, question, patch.get("question_type"))
 
     for field, value in patch.items():
@@ -166,8 +192,10 @@ def update_quiz_question(
     _refuse_if_unanswerable(db, question)
 
     db.flush()
+    source_locale = course_source_locale_for_chapter(db, quiz.chapter_id)
+    if explanation_sent:
+        _write_explanation(db, question, explanation, source_locale=source_locale, author=teacher.id)
     if text is not None:
-        source_locale = course_source_locale_for_chapter(db, quiz.chapter_id)
         dual_write_entity_content(
             db,
             entity_type="quiz_question",
@@ -310,6 +338,10 @@ def save_quiz_question(
         only_fields={"question_text"},
         texts={"question_text": data.question_text},
     )
+    # Only when the body says something about it: an editor that predates
+    # explanations sends the question without one, and must not delete it.
+    if "explanation" in data.model_fields_set:
+        _write_explanation(db, question, data.explanation, source_locale=source_locale, author=teacher.id)
     for sent_option in data.options:
         dual_write_entity_content(
             db,

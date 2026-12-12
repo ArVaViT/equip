@@ -102,6 +102,22 @@ class QuizOptionStudentResponse(BaseModel):
 
 QuestionType = Literal["multiple_choice", "true_false", "short_answer", "essay"]
 
+#: Why the right answer is right, in the teacher's words. Shown to the
+#: student next to the verdict once an attempt is in, and under exactly
+#: the rule the right answer is shown by (``persist_answers``: not on an
+#: exam). Optional: most questions do not need one. The cap is the Daily
+#: Challenge's for the same field.
+EXPLANATION_MAX_LENGTH = 4000
+
+
+def _explanation_or_none(value: str | None) -> str | None:
+    """Blank is "no explanation", never a stored row of spaces.
+
+    The translation pipeline skips a blank field, so one kept as spaces
+    would sit untranslated, and the student would be shown an empty box.
+    """
+    return None if _blank(value) else value
+
 
 class QuizQuestionCreate(RequestModel):
     # 4000 chars keeps room for full essay prompts (rubrics, reading refs,
@@ -115,6 +131,7 @@ class QuizQuestionCreate(RequestModel):
     # textarea ("write at least N words"). Kept nullable so ``short_answer``
     # questions stay unconstrained.
     min_words: int | None = Field(None, ge=1, le=10_000)
+    explanation: str | None = Field(None, max_length=EXPLANATION_MAX_LENGTH)
     options: list[QuizOptionCreate] = Field(default_factory=list, max_length=20)
 
     @field_validator("question_text")
@@ -123,6 +140,8 @@ class QuizQuestionCreate(RequestModel):
         if _blank(value):
             raise PydanticCustomError("quiz_question_blank", "Question text must not be blank")
         return value
+
+    _explanation = field_validator("explanation")(_explanation_or_none)
 
     @model_validator(mode="after")
     def _answerable(self) -> "QuizQuestionCreate":
@@ -151,6 +170,9 @@ class QuizQuestionUpdate(RequestModel):
     order_index: int | None = Field(None, ge=0)
     points: int | None = Field(None, ge=1, le=100)
     min_words: int | None = Field(None, ge=1, le=10_000)
+    #: Sent as ``null`` (or blank), the explanation is removed; left out,
+    #: it is not touched.
+    explanation: str | None = Field(None, max_length=EXPLANATION_MAX_LENGTH)
 
     @field_validator("question_text")
     @classmethod
@@ -158,6 +180,8 @@ class QuizQuestionUpdate(RequestModel):
         if value is not None and _blank(value):
             raise PydanticCustomError("quiz_question_blank", "Question text must not be blank")
         return value
+
+    _explanation = field_validator("explanation")(_explanation_or_none)
 
 
 class QuizOptionUpdate(RequestModel):
@@ -216,6 +240,12 @@ class QuizQuestionSave(RequestModel):
     order_index: int = Field(0, ge=0)
     points: int = Field(1, ge=1, le=100)
     min_words: int | None = Field(None, ge=1, le=10_000)
+    #: The one field of this body that is applied only when it is sent. An
+    #: editor from before explanations existed sends the whole question
+    #: without it, and "the question as it should read" must not then mean
+    #: "with the explanation the teacher wrote elsewhere deleted". Sent as
+    #: ``null`` or blank, it is removed.
+    explanation: str | None = Field(None, max_length=EXPLANATION_MAX_LENGTH)
     options: list[QuizOptionSave] = Field(default_factory=list, max_length=20)
 
     @field_validator("question_text")
@@ -224,6 +254,8 @@ class QuizQuestionSave(RequestModel):
         if _blank(value):
             raise PydanticCustomError("quiz_question_blank", "Question text must not be blank")
         return value
+
+    _explanation = field_validator("explanation")(_explanation_or_none)
 
     @model_validator(mode="after")
     def _answerable(self) -> "QuizQuestionSave":
@@ -243,6 +275,7 @@ class QuizQuestionResponse(BaseModel):
     order_index: int
     points: int
     min_words: int | None = None
+    explanation: str | None = None
     options: list[QuizOptionResponse] = []
 
 
@@ -265,6 +298,9 @@ class QuizOptionEditorResponse(QuizOptionStudentResponse):
 
 
 class QuizQuestionEditorResponse(QuizQuestionStudentResponse):
+    #: The editor's own: the student shape has no explanation, because a
+    #: question being answered must not carry why its answer is right.
+    explanation: str | None = None
     options: list[QuizOptionEditorResponse] = []  # type: ignore[assignment]
 
 
@@ -391,6 +427,10 @@ class QuizAnswerResult(BaseModel):
     points_earned: int = 0
     grader_comment: str | None = None
     correct_option_id: UUID | None = None
+    #: Why the right answer is right, in the reader's language. Set only
+    #: where ``correct_option_id`` may be (a finished attempt on a quiz, not
+    #: an exam) and only when one exists in that language.
+    explanation: str | None = None
 
 
 class QuizAnswerGradeRequest(RequestModel):

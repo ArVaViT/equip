@@ -68,6 +68,7 @@ function draftOf(quiz: Quiz): DraftSnapshot {
         order_index: q.order_index,
         points: q.points,
         min_words: q.min_words ?? null,
+        explanation: q.explanation ?? "",
         options: q.options.map((o) => ({
           id: o.id,
           option_text: o.option_text,
@@ -103,6 +104,7 @@ describe("the plan for saving a quiz in place", () => {
             order_index: 0,
             points: 1,
             min_words: null,
+            explanation: null,
             options: [
               { id: "o1", option_text: "Шесть", is_correct: true, order_index: 0 },
               { id: "o2", option_text: "Семь", is_correct: false, order_index: 1 },
@@ -111,6 +113,26 @@ describe("the plan for saving a quiz in place", () => {
         },
       ],
     })
+  })
+
+  it("an explanation written, changed or removed sends its question; whitespace alone is none", () => {
+    const quiz = savedQuiz()
+    let draft = draftOf(quiz)
+    draft.questions[0]!.explanation = "   "
+    expect(isEmptyPlan(planInPlaceSave(quiz, draft)!)).toBe(true)
+
+    draft.questions[0]!.explanation = "Быт 1:31 — шесть дней."
+    let plan = planInPlaceSave(quiz, draft)!
+    expect(plan.questions.map((q) => [q.id, q.question.explanation])).toEqual([["q1", "Быт 1:31 — шесть дней."]])
+
+    quiz.questions[0]!.explanation = "Быт 1:31 — шесть дней."
+    draft = draftOf(quiz)
+    expect(isEmptyPlan(planInPlaceSave(quiz, draft)!)).toBe(true)
+
+    draft.questions[0]!.explanation = ""
+    plan = planInPlaceSave(quiz, draft)!
+    // Sent as null: the server removes it. Left out, it would be kept.
+    expect(plan.questions.map((q) => [q.id, q.question.explanation])).toEqual([["q1", null]])
   })
 
   it("moving the right answer is one request carrying both options — never a question with none", () => {
@@ -193,6 +215,7 @@ describe("the plan for saving a quiz in place", () => {
       order_index: 2,
       points: 1,
       min_words: null,
+      explanation: "",
       options: [],
     })
     expect(planInPlaceSave(quiz, draft)).toBeNull()
@@ -236,6 +259,7 @@ describe("adoptServerIds", () => {
     order_index: order,
     points: 1,
     min_words: null,
+    explanation: "",
     options: opts.map((o, i) => ({ id: o, option_text: o, is_correct: i === 0, order_index: i })),
   })
 

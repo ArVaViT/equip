@@ -204,6 +204,15 @@ export function ResultsView({ result, quiz, questions, answers }: Props) {
                   )}
                 </div>
               )}
+              {/* The teacher's «why». The server sends it only where it
+                  sends the right answer (not on an exam), so its presence
+                  is the whole rule here. */}
+              {answerResult?.explanation && (
+                <div className="ml-7 mt-2 min-w-0 border-l-2 border-edge pl-2.5 text-xs leading-relaxed text-ink-muted text-wrap-safe">
+                  <span className="font-medium text-ink">{t("quiz.result.explanation")}: </span>
+                  <span className="whitespace-pre-line">{answerResult.explanation}</span>
+                </div>
+              )}
             </div>
           )
         })}
