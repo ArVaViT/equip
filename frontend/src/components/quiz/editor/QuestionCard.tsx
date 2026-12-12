@@ -259,7 +259,11 @@ export function QuestionCard({
                 small
               />
               <p id={`explanation-hint-${q.id}`} className="text-xs text-ink-muted">
-                {t("quizEditor.questions.explanationHint")}
+                {/* On an open question it would be the model answer, handed
+                    over after a blank attempt; the server keeps it back. */}
+                {q.question_type === "short_answer" || q.question_type === "essay"
+                  ? t("quizEditor.questions.explanationHintOpen")
+                  : t("quizEditor.questions.explanationHint")}
               </p>
             </div>
           </div>

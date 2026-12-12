@@ -290,6 +290,24 @@ class TestTheStudentReadsIt:
             assert answer["correct_option_id"] is None
             assert answer["explanation"] is None
 
+    @pytest.mark.parametrize("question_type", ["essay", "short_answer"])
+    def test_never_on_a_written_answer(self, student_client: TestClient, db: Session, question_type: str):
+        """On an essay the explanation is the model answer. A blank essay
+        on a quiz with attempts left would buy it for the next attempt."""
+        quiz, questions, answers = _taken_quiz(db)
+        written = questions[0]
+        written.question_type = question_type
+        db.query(QuizOption).filter(QuizOption.question_id == written.id).delete()
+        db.commit()
+        answers = [a for a in answers if a["question_id"] != str(written.id)]
+        answers.append({"question_id": str(written.id), "text_answer": ""})
+        resp = student_client.post(
+            f"/api/v1/quizzes/{quiz.id}/submit", json={"answers": answers}, headers={"Accept-Language": "ru"}
+        )
+        assert resp.status_code == 200, resp.text
+        assert WHY not in resp.text
+        assert _by_question(resp.json())[str(written.id)]["explanation"] is None
+
     def test_not_in_the_attempt_history(self, student_client: TestClient, db: Session):
         """The history does not carry the right option either; the
         explanation stays with it."""

@@ -153,7 +153,8 @@ def shows_correct_answers(quiz: Quiz) -> bool:
     """Whether a finished attempt is told the right answers.
 
     Not on an exam. The one rule for everything that gives an answer away:
-    ``correct_option_id`` and the teacher's explanation of it.
+    ``correct_option_id`` and the teacher's explanation of it — the latter
+    on auto-marked questions only (``submit_quiz``).
     """
     return quiz.quiz_type != "exam"
 

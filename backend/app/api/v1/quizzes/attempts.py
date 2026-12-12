@@ -154,10 +154,17 @@ def submit_quiz(
     # answer was just revealed. ``correct_option_id`` is the one decision
     # (``persist_answers``: not on an exam); an explanation shown where the
     # right option is hidden would give it away in words.
+    #
+    # Only on auto-marked questions. On an essay or a short answer the
+    # explanation is, in effect, the model answer: on a quiz with attempts
+    # to spare a student could hand in a blank essay, read it, and write
+    # it out on the next attempt. Those questions have no right option to
+    # reveal either, so they get nothing.
     if quiz_service.shows_correct_answers(quiz):
+        explained = [q for q in quiz.questions if q.question_type in quiz_service.AUTO_GRADED_QUESTION_TYPES]
         explanations = fetch_quiz_explanations(
             db,
-            [str(q.id) for q in quiz.questions],
+            [str(q.id) for q in explained],
             display_locale=normalize_locale(accept_language),
             source_locale=normalize_locale(course_source_locale_for_chapter(db, quiz.chapter_id)),
         )

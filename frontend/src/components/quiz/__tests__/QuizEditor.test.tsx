@@ -237,6 +237,13 @@ describe("saving a quiz students have already taken", () => {
     )
   })
 
+  it("says under an open question's explanation that students will not see it", async () => {
+    await renderSavedQuiz()
+    // q1 is a multiple choice, q2 an essay.
+    expect(screen.getAllByText(i18n.t("quizEditor.questions.explanationHint"))).toHaveLength(1)
+    expect(screen.getAllByText(i18n.t("quizEditor.questions.explanationHintOpen"))).toHaveLength(1)
+  })
+
   it("moving the right answer is one request with both options — the server never sees a question without one", async () => {
     const user = userEvent.setup()
     await renderSavedQuiz()
