@@ -280,3 +280,20 @@ class TestTheDailyChallengeQuotesOneEdition:
         en, _ru = orchestrator._fetch_canonical_texts("Acts", 10, 48, 48)
         assert en is not None
         assert "baptized" in en
+
+
+class TestLesson18:
+    def test_a_remark_naming_no_verse_is_about_the_lessons_verse_not_the_epistle(self) -> None:
+        # «…поправку греческого текста, которой нет в рукописях» follows a
+        # sentence citing Acts 26:20 bare and Galatians 1:22 by name; the
+        # emendation is to Acts 26:20.
+        html = (
+            "<p>⚖️ <strong>Спорно.</strong> Павел говорит, что проповедовал «всей земле Иудейской» (26:20), "
+            "а в послании пишет: «Церквам Христовым в Иудее лично я не был известен» (Гал. 1:22). "
+            "Даже Рамзи, защитник точности Луки, признавал здесь трудность и принимал поправку греческого "
+            "текста, которой нет в рукописях.</p><p>(Деян. 26:1)</p>"
+        )
+        from app.services.bible.substitution import _readings_under_discussion
+
+        assert BibleRef("galatians", 1, 22) in _refs(html)
+        assert (26, 20) in _readings_under_discussion(html, "ru").bare

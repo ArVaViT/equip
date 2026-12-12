@@ -733,7 +733,13 @@ def _readings_under_discussion(html: str, source_locale: LocaleCode) -> _Dispute
         for sentence in _sentences(piece):
             verses = _verses_named(sentence, source_locale)
             if _TEXTUAL_DISCUSSION.search(sentence):
-                chosen = verses if (verses[0] or verses[1]) else last
+                # Inherited, only the numbers written without a book —
+                # the lesson's own verses. A remark that names none is
+                # about the passage the lesson is reading, not about an
+                # epistle quoted beside it: «…поправку греческого текста,
+                # которой нет в рукописях» follows «(26:20) … (Гал. 1:22)»
+                # in lesson 18 and is about Acts 26:20.
+                chosen = verses if (verses[0] or verses[1]) else (set(), last[1])
                 named |= chosen[0]
                 bare |= chosen[1]
             if verses[0] or verses[1]:
