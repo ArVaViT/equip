@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """A reference in a lesson opens its verse, in the reader's Bible.
 
 The page sends a block's text; the server finds the references with the
@@ -171,3 +172,69 @@ def test_the_verse_cache_stays_within_its_text_budget(monkeypatch: pytest.Monkey
     # A 404 remembered as absent costs nothing against the budget.
     api_source._remember(("en", "JUD.2.1"), None)
     assert api_source._cache[("en", "JUD.2.1")] is None
+
+
+# What each edition prints at its own numbers. The neighbours are here on
+# purpose: a lookup that lands one psalm or one verse off answers with them
+# rather than with nothing, which is exactly how the edition itself misleads.
+_EDITIONS = {
+    ("ru", "PSA.21.2"): "Боже мой! Боже мой! для чего Ты оставил меня?",
+    ("ru", "PSA.22.1"): "Господь — Пастырь мой; я ни в чем не буду нуждаться.",
+    ("ru", "PSA.20.3"): "Ты дал ему, чего желало сердце его.",
+    ("ru", "PSA.15.10"): "ибо Ты не оставишь души моей во аде",
+    ("uk", "PSA.22.1"): "Боже мій, Боже мій, чом Ти мене опустив?",
+    ("uk", "PSA.23.1"): "Господь мій пастирь; не буду терпіти нужди.",
+    ("en", "PSA.22.1"): "My God, my God, why have you forsaken me?",
+    ("en", "PSA.23.1"): "The LORD is my shepherd; I shall not want.",
+    ("de", "PSA.22.1"): "Dem Vorsänger, nach: Hindin der Morgenröte. Ein Psalm von David.",
+    ("de", "PSA.22.2"): "Mein Gott, mein Gott, warum hast du mich verlassen?",
+    ("de", "PSA.22.3"): "Mein Gott! ich rufe des Tages, und du antwortest nicht.",
+}
+
+
+def _cards(client: TestClient, monkeypatch: pytest.MonkeyPatch, text: str, locale: str) -> dict[str, str]:
+    """Written reference to the text its card shows, through the real lookup
+    and its renumbering — only the publisher's answers are stood in for."""
+    from app.services.bible import api_source
+
+    monkeypatch.setattr(api_source, "_cache", dict(_EDITIONS))
+    r = client.post("/api/v1/scripture/passages", json={"texts": [text]}, headers={"Accept-Language": locale})
+    assert r.status_code == 200, r.text
+    return {p["written"]: p["text"] for p in r.json()[0]}
+
+
+def test_a_russian_psalm_opens_the_psalm_its_author_was_reading(
+    student_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Russian lesson numbers the Psalms as the Synodal Bible prints them.
+    Read as the platform's numbers and renumbered again, «Пс. 22:1» opened
+    the psalm before it."""
+    assert _cards(student_client, monkeypatch, "Пс. 22:1, Пс. 21:2 и Пс. 15:10.", "ru") == {
+        "Пс. 22:1": "Господь — Пастырь мой; я ни в чем не буду нуждаться.",
+        "Пс. 21:2": "Боже мой! Боже мой! для чего Ты оставил меня?",
+        "Пс. 15:10": "ибо Ты не оставишь души моей во аде",
+    }
+
+
+def test_a_german_psalm_opens_at_the_verse_its_author_counted(
+    student_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Elberfelder numbers the heading; its 22,2 is the cry itself. The
+    heading has no verse in the platform's numbering and is not linked."""
+    assert _cards(student_client, monkeypatch, "Ps 22,2 und Ps 22,1.", "de") == {
+        "Ps 22,2": "Mein Gott, mein Gott, warum hast du mich verlassen?",
+    }
+
+
+def test_english_and_ukrainian_psalms_open_as_written(
+    student_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both number the Psalms as the platform does, so nothing moves."""
+    assert _cards(student_client, monkeypatch, "Psalm 23:1 and Psalm 22:1.", "en") == {
+        "Psalm 23:1": "The LORD is my shepherd; I shall not want.",
+        "Psalm 22:1": "My God, my God, why have you forsaken me?",
+    }
+    assert _cards(student_client, monkeypatch, "Пс. 23:1 і Пс. 22:1.", "uk") == {
+        "Пс. 23:1": "Господь мій пастирь; не буду терпіти нужди.",
+        "Пс. 22:1": "Боже мій, Боже мій, чом Ти мене опустив?",
+    }

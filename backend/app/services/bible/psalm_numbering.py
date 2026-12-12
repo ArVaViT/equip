@@ -361,7 +361,14 @@ def as_reference_numbering(ref: BibleRef, locale: LocaleCode | str) -> tuple[Bib
     The public face of ``_as_reference_numbering``, for a caller holding
     a citation an *author* wrote: a Russian lesson's «Пс. 15:10» is
     Hebrew Psalm 16:10, and looking it up as written asks for a
-    different psalm. Every other book passes through as it is.
+    different psalm. The verse card (``api/v1/scripture``) holds the
+    same kind of citation, in the reader's language: asked as written,
+    a Russian reader's «Пс. 22:1» opened «Боже мой! Боже мой!», the
+    psalm before the one cited.
+
+    Every other book passes through as it is — and has to: the heading
+    table is indexed by chapter alone, and without this a German
+    «Joel 4,1» read as Psalm 4's heading and vanished.
     """
     if ref.book != "psalms":
         return (ref,)

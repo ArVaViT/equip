@@ -30,6 +30,7 @@ from app.api.dependencies import get_current_user
 from app.models.user import User  # noqa: TC001
 from app.schemas.locale import normalize_locale
 from app.services.bible.api_source import API_BIBLE_IDS, fetch_verse
+from app.services.bible.psalm_numbering import as_reference_numbering
 from app.services.bible.references import BibleRef, parse_references
 from app.services.bible.store import chapters_in, lookup
 
@@ -87,12 +88,25 @@ def _plausible(ref: BibleRef) -> bool:
     )
 
 
-def _verse(ref: BibleRef, locale: str) -> tuple[str | None, str]:
+def _verse(written: BibleRef, locale: str) -> tuple[str | None, str]:
     """Same choice as ``canonical_for_display``, spelled out so the card can
     name the edition: the API's, then the King James file for English only.
     The Russian file is the Synodal text, not the edition Russian readers
     are shown, so it is never shown here (it was also misaligned until #990
-    was rebuilt)."""
+    was rebuilt).
+
+    ``written`` is in the reader's numbering — it was parsed out of text in
+    their language — and the lookup expects the platform's. Asked as it
+    stood, a Russian «Пс. 22:1» (the shepherd psalm in the Synodal
+    numbering) was remapped a second time and answered with «Боже мой!
+    Боже мой!», and a German «Ps 22,2» with the verse after it. Where one
+    number names two reference verses (Septuagint 12:6) both land on the
+    same verse of this edition, so the first is as good as any; where it
+    names none — a German heading — there is no verse to show."""
+    candidates = as_reference_numbering(written, locale)
+    if not candidates:
+        return None, ""
+    ref = candidates[0]
     text = fetch_verse(ref, locale) if locale in API_BIBLE_IDS else None  # type: ignore[arg-type]
     if text is None and locale == "en":
         return lookup(ref, "en"), "kjv"
