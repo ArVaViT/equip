@@ -1415,6 +1415,14 @@ def canonical_for_display(ref: BibleRef, locale: str) -> str | None:
     return lookup(ref, locale)  # type: ignore[arg-type]
 
 
+#: Source languages whose authors quote the bundled edition, so that
+#: recognising their quotations needs nothing from the network. Russian:
+#: the catalogue's authors quote the Synodal text the bundle carries.
+#: Not English — its bundle is the KJV, and authors here also quote modern
+#: editions only the API has (see ``_MAX_CANONICAL_HEAD``).
+_AUTHORS_QUOTE_THE_BUNDLE: Final[frozenset[str]] = frozenset({"ru"})
+
+
 def canonical_candidates_for_source(ref: BibleRef, locale: str) -> list[str]:
     """Every wording of this verse worth comparing an author against.
 
@@ -1436,9 +1444,19 @@ def canonical_candidates_for_source(ref: BibleRef, locale: str) -> list[str]:
     comparison. That is also why the bundle is safe here while it stays
     barred from the display direction, where a misaligned file (#990)
     would put the wrong verse in front of a student.
+
+    Russian is not sent to the API at all (``_AUTHORS_QUOTE_THE_BUNDLE``).
+    The 0.42 above says the API wording cannot be what a Russian author
+    quoted, so asking it decides nothing, and it is not free: recognising
+    one lesson of the Acts course tries every citation, including every
+    bare ``(ст. 5)`` against every book the lesson names, and asked the
+    API for 8 832 Russian verses across 23 lessons (2026-12-11). The
+    first 429 holds every lookup in the process, so the Ukrainian and
+    German verses the translation was waiting for were never asked, in
+    23 lessons of 23, and the lesson bodies stayed untranslated.
     """
     candidates: list[str] = []
-    if locale in API_BIBLE_IDS:
+    if locale in API_BIBLE_IDS and locale not in _AUTHORS_QUOTE_THE_BUNDLE:
         from_api = fetch_verse(ref, locale)  # type: ignore[arg-type]
         if from_api is not None:
             candidates.append(from_api)
