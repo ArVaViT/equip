@@ -1,4 +1,3 @@
-import { isGradableChapterType } from "@/lib/chapterTypes"
 import { readCourseStructure } from "@/lib/courseStructure"
 import { isChapterLocked } from "@/pages/Course/moduleProgress"
 import type { Chapter, Course, Enrollment } from "@/types"
@@ -48,12 +47,7 @@ export function nextLesson(
     const chapter = chapters[i]!
     if (finished.has(chapter.id)) continue
     const previous = i > 0 ? chapters[i - 1]! : null
-    const locked = isChapterLocked(
-      finished,
-      chapter,
-      previous,
-      previous ? isGradableChapterType(previous.chapter_type) : false,
-    )
+    const locked = isChapterLocked(finished, chapter, previous)
     if (!locked) return { chapter, position: i + 1, total: chapters.length }
   }
   return null

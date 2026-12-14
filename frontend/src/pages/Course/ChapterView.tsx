@@ -49,7 +49,6 @@ import { PressFeedback } from "@/components/motion/PressFeedback"
 import {
   CHAPTER_TYPE_LABEL_KEYS,
   getChapterTypeMeta,
-  isGradableChapterType,
   normalizeChapterType,
 } from "@/lib/chapterTypes"
 import { ErrorState } from "@/components/patterns"
@@ -819,12 +818,7 @@ export default function ChapterView() {
       const ch = structure.chapters[idx]
       if (!ch) return false
       const prev = structure.chapters[idx - 1] ?? null
-      return isChapterLocked(
-        completedIds,
-        ch,
-        prev,
-        prev ? isGradableChapterType(prev.chapter_type) : false,
-      )
+      return isChapterLocked(completedIds, ch, prev)
     },
     [structure, completedIds],
   )

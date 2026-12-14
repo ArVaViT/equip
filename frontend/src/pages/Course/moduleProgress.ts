@@ -39,15 +39,19 @@ export function isChapterComplete(
  *
  * Two different locks wore the same flag and only one of them worked.
  *
- * `"sequence"` is the one that did: finish the assessment before this
- * lesson and it opens. The reader is told how, because there is a how.
+ * `"sequence"`: finish the lesson before this one and it opens, whatever
+ * kind it is — an assessment by doing it, a reading by marking it read.
+ * The reader is told how, because there is a how.
  *
- * `"teacher"` is the one that did not. A locked lesson whose
- * predecessor is a reading — or that has no predecessor — has nothing
- * a reader could complete, and the old rule read that as "not locked".
- * So three unwritten lessons of a live course stood open to everybody
- * the day it launched. Nothing to earn means the teacher shut it, and
- * a teacher's lock does not open by reading harder.
+ * `"teacher"`: a locked lesson with no lesson before it has nothing a
+ * reader could complete, so the teacher shut it.
+ *
+ * Until 2026-12-13 a lock after a reading was a `"teacher"` lock too, and
+ * never opened: it dated from before readings could be marked read and
+ * before unwritten lessons waited out of sight on their own. It broke the
+ * toggle's promise ("open only after the previous lesson") and held a live
+ * course's lessons 2-4 shut for two months. Same rule as
+ * `backend/app/services/chapter_gate.py`.
  */
 export type LockReason = "sequence" | "teacher"
 
@@ -55,10 +59,9 @@ export function chapterLockReason(
   completed: CompletedIds,
   chapter: ChapterLike,
   previous: ChapterLike | null,
-  previousIsGradable: boolean,
 ): LockReason | null {
   if (!chapter.is_locked) return null
-  if (previous === null || !previousIsGradable) return "teacher"
+  if (previous === null) return "teacher"
   // Fails open on unknown progress, and only here: this is the lock a
   // reader can open, so guessing wrong would wall them out of what
   // they have already earned. See the note at the top.
@@ -70,9 +73,8 @@ export function isChapterLocked(
   completed: CompletedIds,
   chapter: ChapterLike,
   previous: ChapterLike | null,
-  previousIsGradable: boolean,
 ): boolean {
-  return chapterLockReason(completed, chapter, previous, previousIsGradable) !== null
+  return chapterLockReason(completed, chapter, previous) !== null
 }
 
 /**

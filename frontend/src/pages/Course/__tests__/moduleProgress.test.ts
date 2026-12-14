@@ -23,11 +23,11 @@ describe("isChapterComplete", () => {
 
 describe("isChapterLocked", () => {
   it("locks a gated chapter whose predecessor is unfinished", () => {
-    expect(isChapterLocked(new Set(), CH, PREV, true)).toBe(true)
+    expect(isChapterLocked(new Set(), CH, PREV)).toBe(true)
   })
 
   it("opens it once the predecessor is done", () => {
-    expect(isChapterLocked(new Set(["ch-1"]), CH, PREV, true)).toBe(false)
+    expect(isChapterLocked(new Set(["ch-1"]), CH, PREV)).toBe(false)
   })
 
   it("fails OPEN when progress is unknown", () => {
@@ -35,11 +35,23 @@ describe("isChapterLocked", () => {
     // failed request walled a student out of chapters they had earned. The
     // server is the real gate; a client guess that denies somebody their own
     // progress is the worse of the two ways to be wrong.
-    expect(isChapterLocked(null, CH, PREV, true)).toBe(false)
+    expect(isChapterLocked(null, CH, PREV)).toBe(false)
+  })
+
+  it("opens after a reading once it is marked read", () => {
+    // 2026-12-13: a lock after a reading never opened. Lessons 2-4 of a live
+    // course stood shut for two months to students who had finished lesson 1.
+    expect(isChapterLocked(new Set(), CH, PREV)).toBe(true)
+    expect(isChapterLocked(new Set(["ch-1"]), CH, PREV)).toBe(false)
+  })
+
+  it("keeps a locked first lesson shut: nothing before it to finish", () => {
+    expect(isChapterLocked(new Set(["ch-1"]), CH, null)).toBe(true)
+    expect(isChapterLocked(null, CH, null)).toBe(true)
   })
 
   it("never locks a chapter that is not gated", () => {
-    expect(isChapterLocked(new Set(), { id: "ch-2" }, PREV, true)).toBe(false)
+    expect(isChapterLocked(new Set(), { id: "ch-2" }, PREV)).toBe(false)
   })
 })
 

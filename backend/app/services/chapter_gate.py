@@ -10,13 +10,21 @@ The rule, in reading order within the course (``course_structure``):
 
 * A chapter without ``is_locked`` is open. Most are.
 * A locked chapter opens once the reader has completed the chapter
-  before it — but only when that one is something a person *can*
-  complete. Readings carry no completion of their own.
-* A locked chapter whose predecessor cannot be completed — or that has
-  no predecessor at all — stays shut. There is nothing to earn, so this
-  is the teacher's own lock: the lesson is not ready, or not yet
-  theirs to read. Until 2026-09-12 this case silently unlocked, which
-  is how three unwritten lessons of a live course stood open.
+  before it, whatever kind it is. A reading counts once it is marked
+  read (``PUT /progress/chapter/{id}/read``).
+* A locked chapter with no chapter before it stays shut: there is
+  nothing to earn, so this is the teacher's own lock.
+
+History. On 2026-09-12 a lock after a reading was made permanent: a
+reading could not be finished then, and three unwritten placeholder
+lessons of a live course stood open. Both reasons have since gone —
+readings are marked read, and unwritten lessons wait out of sight
+until released (``chapter_awaits_first_release``, 2026-10-03). The
+permanent lock stayed, and it broke the promise the teacher's toggle
+makes ("open only after the previous lesson"): on 2026-12-13 lessons
+2-4 of that same course had stood shut for two months to students who
+had finished lesson 1, with no submissions possible on assignments
+already past due.
 
 Owners and admins are not gated; the caller settles that before asking.
 """
@@ -26,7 +34,6 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
-from app.constants import GRADABLE_CHAPTER_TYPES
 from app.models.chapter_progress import ChapterProgress
 from app.models.course import Chapter, Module
 from app.services.course_structure import build_spine
@@ -88,11 +95,7 @@ def chapters_closed_to(db: Session, chapters: list[Chapter], user_id: uuid.UUID)
     if not locked:
         return set()
     previous = _predecessors(db, locked)
-    earnable = {
-        chapter_id: prev.id
-        for chapter_id, prev in previous.items()
-        if prev is not None and prev.chapter_type in GRADABLE_CHAPTER_TYPES
-    }
+    earnable = {chapter_id: prev.id for chapter_id, prev in previous.items() if prev is not None}
     earned: set[str] = set()
     if earnable:
         earned = {

@@ -263,7 +263,6 @@ export default function ModuleView() {
               // first lesson here even after the exam was passed (2026-10-03).
               const placement = data?.structure ? findChapter(data.structure, chapter.id) : null
               const prevChapter = placement ? placement.prev : idx > 0 ? sortedChapters[idx - 1] : null
-              const prevIsGradable = prevChapter ? isGradableChapterType(prevChapter.chapter_type) : false
               // Fails **open** when progress is unknown, and that direction is
               // deliberate. `!completedIds.has(...)` on a failed fetch is
               // `true`, so the old code locked every gated chapter — a student
@@ -275,7 +274,7 @@ export default function ModuleView() {
               // unknown — it may be the exam it waits on, or nothing — so it
               // fails open like unknown progress does.
               const prevUnknown = !placement && idx === 0
-              const isLocked = !prevUnknown && isChapterLocked(completedIds, chapter, prevChapter ?? null, prevIsGradable)
+              const isLocked = !prevUnknown && isChapterLocked(completedIds, chapter, prevChapter ?? null)
               const isRead = isChapterRead(completedIds, chapter, isGradable)
 
               if (isLocked) {

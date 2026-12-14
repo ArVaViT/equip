@@ -77,8 +77,8 @@ def _finish(db: Session, student: User, chapter: Chapter) -> None:
 
 
 class TestTheLockAStudentCannotOpen:
-    def test_an_empty_lesson_behind_a_reading_is_refused(self, db: Session, course: Course, student: User) -> None:
-        """The exact shape of the course that shipped."""
+    def test_a_lesson_behind_an_unread_reading_is_refused(self, db: Session, course: Course, student: User) -> None:
+        """The shape of the course that shipped, before lesson 1 is read."""
         _chapter(db, order=0, locked=False)
         shut = _chapter(db, order=1, locked=True)
         _enrol(db, student)
@@ -91,22 +91,6 @@ class TestTheLockAStudentCannotOpen:
     def test_the_first_lesson_can_be_the_locked_one(self, db: Session, course: Course, student: User) -> None:
         shut = _chapter(db, order=0, locked=True)
         _enrol(db, student)
-
-        with pytest.raises(HTTPException) as refusal:
-            verify_chapter_access(db, shut.id, student)
-
-        assert refusal.value.status_code == 403
-
-    def test_reading_the_lesson_before_it_does_not_open_it(self, db: Session, course: Course, student: User) -> None:
-        """A reading carries no completion, so it opens nothing.
-
-        Marking a reading read is a private bookmark. If it opened
-        gates, every lock in the product would be one click deep.
-        """
-        first = _chapter(db, order=0, locked=False)
-        shut = _chapter(db, order=1, locked=True)
-        _enrol(db, student)
-        _finish(db, student, first)
 
         with pytest.raises(HTTPException) as refusal:
             verify_chapter_access(db, shut.id, student)
@@ -130,6 +114,22 @@ class TestTheLockAStudentCanOpen:
         shut = _chapter(db, order=1, locked=True)
         _enrol(db, student)
         _finish(db, student, quiz)
+
+        assert verify_chapter_access(db, shut.id, student).id == shut.id
+
+    def test_marking_the_reading_before_it_read_opens_it(self, db: Session, course: Course, student: User) -> None:
+        """The promise the teacher's toggle makes: open after the previous lesson.
+
+        Until 2026-12-13 a reading opened nothing — a rule from before a
+        reading could be marked read, and from before unwritten lessons
+        waited out of sight on their own. On a live preaching course it
+        held lessons 2-4 shut for two months to students who had finished
+        lesson 1, with their assignments already past due.
+        """
+        first = _chapter(db, order=0, locked=False)
+        shut = _chapter(db, order=1, locked=True)
+        _enrol(db, student)
+        _finish(db, student, first)
 
         assert verify_chapter_access(db, shut.id, student).id == shut.id
 

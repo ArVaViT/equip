@@ -116,12 +116,7 @@ function buildRows(structure: CourseStructure, completed: Set<string> | null): O
 
     for (const chapter of group.chapters) {
       const previous = structure.chapters[position - 1] ?? null
-      const lockReason = chapterLockReason(
-        completed,
-        chapter,
-        previous,
-        previous ? isGradableChapterType(previous.chapter_type) : false,
-      )
+      const lockReason = chapterLockReason(completed, chapter, previous)
       rows.push({
         kind: "lesson",
         key: chapter.id,
