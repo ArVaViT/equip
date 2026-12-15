@@ -9,7 +9,7 @@ export type SeriesScope = "this" | "following" | "all"
  *  ``CourseEventUpdate`` on the server. `null` clears a field on an edit. */
 export interface CourseEventPayload {
   title?: string
-  description?: string
+  description?: string | null
   event_type?: string
   event_date?: string
   meeting_url?: string | null

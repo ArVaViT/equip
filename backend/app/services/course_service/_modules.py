@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from app.models.course import Chapter, Course, Module
 from app.schemas.locale import normalize_locale
-from app.services.content_versions import dual_write_entity_content
+from app.services.content_versions import dual_write_entity_content, remove_cleared_optional_fields
 from app.services.course_service._outline import OutlinePlaceError, live_spine, next_outline_order, write_outline
 from app.services.course_structure import places_of
 from app.services.translation.resolve_for_display import populate_module_texts
@@ -90,6 +90,7 @@ def update_module(db: Session, module: Module, data: ModuleUpdate) -> Module:
     for field, value in patch.items():
         setattr(module, field, value)
     db.flush()
+    remove_cleared_optional_fields(db, entity_type="module", entity_id=str(module.id), texts=text_patch)
     if text_patch:
         dual_write_entity_content(
             db,

@@ -12,6 +12,7 @@ from app.services.content_versions import (
     delete_entity_cv_rows,
     dual_write_entity_content,
     fetch_cv_entity_texts_with_fallback,
+    remove_cleared_optional_fields,
 )
 from app.services.language_detection import detect_locale
 from app.services.translation.resolve_for_display import populate_spine_texts
@@ -128,6 +129,12 @@ def update_course(db: Session, course: Course, data: CourseUpdate) -> Course:
         if detected is not None:
             course.source_locale = detected
     db.flush()
+    remove_cleared_optional_fields(db, entity_type="course", entity_id=str(course.id), texts=text_patch)
+    if "description" in text_patch and not (text_patch["description"] or "").strip():
+        # The text loaded with the course is still on it, and the
+        # rehydration below keeps a value cv has no row for: without this
+        # the response hands the removed description back to the editor.
+        course.description = None
     if text_patch:
         dual_write_entity_content(
             db,

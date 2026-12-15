@@ -39,6 +39,7 @@ from app.services.content_versions import (
     delete_entities_cv_rows,
     delete_entity_cv_rows,
     dual_write_entity_content,
+    remove_cleared_optional_fields,
 )
 from app.services.translation.pipeline_hooks import (
     reconcile_entity_if_course_published,
@@ -442,6 +443,7 @@ def update_quiz(
 
     db.flush()
     source_locale = course_source_locale_for_chapter(db, quiz.chapter_id)
+    remove_cleared_optional_fields(db, entity_type="quiz", entity_id=str(quiz.id), texts=text_patch)
     if text_patch:
         dual_write_entity_content(
             db,

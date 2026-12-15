@@ -11,10 +11,14 @@ funnels future detection / fallback edits through one function.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from app.models.content_version import ContentVersion
-from app.services.content_versions.write import field_source_row, record_human_version
+from app.services.content_versions.write import (
+    delete_entity_field_cv_rows,
+    field_source_row,
+    record_human_version,
+)
 from app.services.language_detection import detect_locale
 
 if TYPE_CHECKING:
@@ -105,6 +109,43 @@ def dual_write_entity_content(
             authored_by=author_uuid,
             course_locale=course_locale,
         )
+
+
+#: The texts a teacher may take away and leave empty, by entity type.
+#: Every other translatable field (a title, a question, an answer option)
+#: is required: its update schema refuses an empty string, and a ``null``
+#: for it means "unchanged", as it always has.
+OPTIONAL_TEXT_FIELDS: Final[dict[str, frozenset[str]]] = {
+    "course": frozenset({"description"}),
+    "module": frozenset({"description"}),
+    "quiz": frozenset({"description"}),
+    "assignment": frozenset({"description"}),
+    "course_event": frozenset({"description"}),
+}
+
+
+def remove_cleared_optional_fields(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_id: str,
+    texts: dict[str, str | None],
+) -> None:
+    """Remove, in every language, each optional field the author emptied.
+
+    ``texts`` must hold only the fields the request actually sent
+    (``model_dump(exclude_unset=True)``): a field that is absent is left
+    alone, a field sent as ``null`` or blank is the author deleting it.
+
+    ``dual_write_entity_content`` skips a blank text on purpose and so
+    cannot say this; without it a cleared description stayed in front of
+    students in all four languages. Call it next to the ``dual_write`` of
+    the same patch.
+    """
+    optional = OPTIONAL_TEXT_FIELDS.get(entity_type, frozenset())
+    for field, raw in texts.items():
+        if field in optional and (raw is None or not str(raw).strip()):
+            delete_entity_field_cv_rows(db, entity_type=entity_type, entity_id=entity_id, field=field)
 
 
 def _locale_of_existing_text(
