@@ -96,77 +96,6 @@ BOOK_NUM_TO_SLUG: dict[int, str] = {
     66: "revelation",
 }
 
-# Synodal source uses 3-letter ``book_id`` strings. Keep this in sync with
-# BOOK_NUM_TO_SLUG (same canon, same names).
-SYNODAL_BOOK_ID_TO_SLUG: dict[str, str] = {
-    "Gen": "genesis",
-    "Exod": "exodus",
-    "Lev": "leviticus",
-    "Num": "numbers",
-    "Deut": "deuteronomy",
-    "Josh": "joshua",
-    "Judg": "judges",
-    "Ruth": "ruth",
-    "1Sam": "1samuel",
-    "2Sam": "2samuel",
-    "1Kgs": "1kings",
-    "2Kgs": "2kings",
-    "1Chr": "1chronicles",
-    "2Chr": "2chronicles",
-    "Ezra": "ezra",
-    "Neh": "nehemiah",
-    "Esth": "esther",
-    "Job": "job",
-    "Ps": "psalms",
-    "Prov": "proverbs",
-    "Eccl": "ecclesiastes",
-    "Song": "songofsolomon",
-    "Isa": "isaiah",
-    "Jer": "jeremiah",
-    "Lam": "lamentations",
-    "Ezek": "ezekiel",
-    "Dan": "daniel",
-    "Hos": "hosea",
-    "Joel": "joel",
-    "Amos": "amos",
-    "Obad": "obadiah",
-    "Jonah": "jonah",
-    "Mic": "micah",
-    "Nah": "nahum",
-    "Hab": "habakkuk",
-    "Zeph": "zephaniah",
-    "Hag": "haggai",
-    "Zech": "zechariah",
-    "Mal": "malachi",
-    "Matt": "matthew",
-    "Mark": "mark",
-    "Luke": "luke",
-    "John": "john",
-    "Acts": "acts",
-    "Rom": "romans",
-    "1Cor": "1corinthians",
-    "2Cor": "2corinthians",
-    "Gal": "galatians",
-    "Eph": "ephesians",
-    "Phil": "philippians",
-    "Col": "colossians",
-    "1Thess": "1thessalonians",
-    "2Thess": "2thessalonians",
-    "1Tim": "1timothy",
-    "2Tim": "2timothy",
-    "Titus": "titus",
-    "Phlm": "philemon",
-    "Heb": "hebrews",
-    "Jas": "james",
-    "1Pet": "1peter",
-    "2Pet": "2peter",
-    "1John": "1john",
-    "2John": "2john",
-    "3John": "3john",
-    "Jude": "jude",
-    "Rev": "revelation",
-}
-
 
 def _key(slug: str, chapter: int | str, verse: int | str) -> str:
     return f"{slug}.{int(chapter)}.{int(verse)}"
@@ -186,20 +115,22 @@ def normalize_kjv(raw_path: Path) -> dict[str, str]:
 
 
 def normalize_synodal(raw_path: Path) -> dict[str, str]:
-    """RST source is NDJSON: one ``{book_id, chapter, verse, text, ...}`` object per line."""
-    out: dict[str, str] = {}
-    with raw_path.open(encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            row = json.loads(line)
-            slug = SYNODAL_BOOK_ID_TO_SLUG.get(row["book_id"])
-            if slug is None:
-                # Skip deuterocanonicals or unknown books.
-                continue
-            out[_key(slug, row["chapter"], row["verse"])] = row["text"]
-    return out
+    """Delegated to ``rebuild_synodal_bundle``.
+
+    This used to key every row by its ``book_id``, and in ``rst.json``
+    that label is wrong for 22 books — which is how ``romans.1.1`` came
+    to hold James (#990). The rebuild ignores the labels, splits the file
+    at each chapter 1 verse 1 and identifies every book by its text.
+    """
+    # Both ways this script is run: ``python -m scripts.normalize_bible_data``
+    # from ``backend/`` puts the package on the path, ``python
+    # scripts/normalize_bible_data.py`` puts this directory there instead.
+    try:
+        from scripts.rebuild_synodal_bundle import build
+    except ModuleNotFoundError:
+        from rebuild_synodal_bundle import build  # type: ignore[import-not-found, no-redef]
+
+    return build(raw_path)
 
 
 def main() -> int:

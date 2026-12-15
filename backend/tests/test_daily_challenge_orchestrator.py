@@ -47,7 +47,8 @@ def _canonical_texts_without_a_network(monkeypatch):
     Those come from the API — the English bundle is the King James
     Version, and handing KJV to the model is what produced 62 questions
     written in Early Modern English. Russian has no usable bundle at all
-    (its file is misaligned), so there is nothing local to fall back to
+    (its file was misaligned until #990 was rebuilt, and is not the
+    edition Russian readers are shown), so there is nothing local to fall back to
     and nothing to fall back to is correct: a wrong verse handed to the
     generator produces a wrong question.
 

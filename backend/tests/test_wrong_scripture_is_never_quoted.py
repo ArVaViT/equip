@@ -1,9 +1,11 @@
+# ruff: noqa: RUF001
+# The verses checked below are Cyrillic because that is what the text is.
 """A corrupt bundle must behave like a missing one, never like a quotation.
 
-`synodal-ru.json` ships misaligned: its book slugs have shifted, so
-`romans.1.1` returns James, `jude.1.1` returns Hebrews, `3john.1.1` returns
-Philemon, and eight books are absent. Verified on this checkout — 24 of 66
-books disagree with the English bundle on verse count.
+`synodal-ru.json` shipped misaligned: its book slugs had shifted, so
+`romans.1.1` returned James, `jude.1.1` Hebrews, `3john.1.1` Philemon, and
+eight books were absent. Verified at the time — 24 of 66 books disagreed with
+the English bundle on verse count.
 
 `post_substitute` inserts whatever `lookup` returns directly into a student's
 blockquote. So before this guard, a Russian rendering of an English-authored
@@ -11,9 +13,11 @@ lesson quoting Romans 1:1 printed James 1:1 — silently, with no error, in a
 Bible school. That is not a broken page; it is a confident false statement
 about Scripture, which is the worst thing this product can say.
 
-The guard does not repair the data. It makes a corrupt book indistinguishable
-from a missing one, and missing is already safe: the caller falls back to the
-author's own quotation, which was right to begin with.
+The file has since been rebuilt by content (`scripts/rebuild_synodal_bundle.py`,
+checked book by book in `test_every_synodal_book_is_the_book_its_key_names.py`).
+The guard on the display path stays: Russian readers are shown the API's
+edition, and the bundle standing in for it would switch Bibles mid-lesson.
+Lifting it is a decision about editions, not about this file's soundness.
 """
 
 from __future__ import annotations
@@ -28,12 +32,14 @@ def _ref(book: str, chapter: int, verse: int) -> BibleRef:
     return BibleRef(book=book, chapter=chapter, verse_start=verse, verse_end=None)
 
 
-def test_the_bundle_really_is_misaligned() -> None:
-    # The premise, checked rather than asserted: each of these returns another
-    # book's text. If this ever stops being true the bundle was fixed, and the
-    # guard below should go with it.
-    assert "Филимону" in (lookup(_ref("3john", 1, 1), "ru") or "")
-    assert "Иаков" in (lookup(_ref("romans", 1, 1), "ru") or "")
+def test_the_books_that_were_misaligned_are_their_own_books() -> None:
+    # The four places #990 was proven on, checked by content. The full sweep,
+    # every book against an independent text, is in
+    # `test_every_synodal_book_is_the_book_its_key_names.py`.
+    assert "Павел, раб Иисуса Христа" in (lookup(_ref("romans", 1, 1), "ru") or "")
+    assert "Иуда, раб Иисуса Христа" in (lookup(_ref("jude", 1, 1), "ru") or "")
+    assert "Гаию" in (lookup(_ref("3john", 1, 1), "ru") or "")
+    assert "Когда царь Давид состарился" in (lookup(_ref("1kings", 1, 1), "ru") or "")
 
 
 def test_a_corrupt_quote_never_reaches_a_student() -> None:
@@ -64,14 +70,16 @@ def test_the_corrupt_bundle_is_bypassed_entirely_for_russian() -> None:
     # The first guard compared verse counts per book. It caught `romans` and
     # missed `jude`, `3john` and `1kings`, because a shifted slug can land on a
     # book of the same length. Structure cannot detect this; only content can.
-    # There is no honest way to certify any book in a file whose slugs moved.
+    # The rebuilt file is certified by content now, and Russian display still
+    # reads the API's edition — see the module docstring for why.
     assert "ru" in API_BIBLE_IDS
     assert "ru" in API_BIBLE_IDS
 
 
 def test_every_locale_reads_scripture_from_somewhere_defensible() -> None:
-    # Why each locale is on the API path: `ru` because its bundle is
-    # misaligned, `de` and `uk` because no bundle exists at all, and `en`
+    # Why each locale is on the API path: `ru` because its bundle was
+    # misaligned (#990) and its readers are now shown the API's modern
+    # edition, `de` and `uk` because no bundle exists at all, and `en`
     # because its bundle — sound and complete — is the King James Version.
     # An editor reading the corpus found `spake`, `saith`, `unto` and `thee`
     # in 80 of 252 English explanations: Early Modern English quoted inside
@@ -83,9 +91,11 @@ def test_every_locale_reads_scripture_from_somewhere_defensible() -> None:
 def test_only_english_may_fall_back_to_its_file() -> None:
     # The fallback exists so a network failure does not leave a blank where
     # a verse belongs. It is English-only on purpose: archaic Scripture is
-    # still Scripture, while the Russian bundle would confidently print
-    # James where the lesson said Romans, and German and Ukrainian have
-    # nothing to fall back to.
+    # still Scripture. The Russian bundle once confidently printed James
+    # where the lesson said Romans; rebuilt, it would still swap the Synodal
+    # text into a page that otherwise quotes the API's edition, so it stays
+    # off until that is decided. German and Ukrainian have nothing to fall
+    # back to.
     assert set(TRUSTED_BUNDLE_LOCALES) == {"en"}
     assert "ru" not in TRUSTED_BUNDLE_LOCALES
 

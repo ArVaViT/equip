@@ -1394,10 +1394,12 @@ def canonical_for_display(ref: BibleRef, locale: str) -> str | None:
     where the file is sound, and `None` — meaning "keep what the author
     wrote" — whenever neither can answer.
 
-    No bundle fallback for the API locales. The Russian file is
-    misaligned (#990: `romans.1.1` returns James), and a wrong verse
-    shown to a student is the one outcome worse than the author's own
-    quotation surviving in the wrong language.
+    No bundle fallback for the API locales. The Russian file was
+    misaligned (#990: `romans.1.1` returned James) until it was rebuilt
+    by content, and a wrong verse shown to a student is the one outcome
+    worse than the author's own quotation surviving in the wrong
+    language. Rebuilt, it is still the Synodal text and not the edition
+    Russian readers are shown, so the fallback stays off.
     """
     if locale in API_BIBLE_IDS:
         from_api = fetch_verse(ref, locale)  # type: ignore[arg-type]
@@ -1409,8 +1411,9 @@ def canonical_for_display(ref: BibleRef, locale: str) -> str | None:
         # preferred now. But "the network was down" is not a reason to
         # show a student nothing where a verse belongs, and archaic
         # English is still Scripture. Russian gets no such fallback: its
-        # bundle is misaligned (#990) and would print James where the
-        # lesson said Romans, which is worse than a gap. German and
+        # bundle printed James where the lesson said Romans until #990 was
+        # rebuilt, which is worse than a gap, and it is not the edition
+        # Russian pages quote. German and
         # Ukrainian have no bundle at all.
     return lookup(ref, locale)  # type: ignore[arg-type]
 
@@ -1442,7 +1445,8 @@ def canonical_candidates_for_source(ref: BibleRef, locale: str) -> list[str]:
     Returning both and taking the best match costs one dictionary lookup
     and cannot mislead a reader: the text is discarded after the
     comparison. That is also why the bundle is safe here while it stays
-    barred from the display direction, where a misaligned file (#990)
+    barred from the display direction, where a misaligned file (#990, since
+    rebuilt)
     would put the wrong verse in front of a student.
 
     Russian is not sent to the API at all (``_AUTHORS_QUOTE_THE_BUNDLE``).

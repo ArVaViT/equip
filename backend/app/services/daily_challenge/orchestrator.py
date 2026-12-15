@@ -226,8 +226,8 @@ def _validate_candidate_scripture(candidate: dict[str, Any], book: str, chapter:
     ``(passed, reason)``.
 
     The Russian check used to ask the bundled Synodal file, which is
-    misaligned (#990): ``romans`` holds James, and eight books are missing
-    altogether. So every question on Romans 6-16 was rejected ("James has
+    misaligned (#990, since rebuilt): ``romans`` held James, and eight books
+    were missing altogether. So every question on Romans 6-16 was rejected ("James has
     five chapters"), every question on a missing book was rejected, and a
     shifted book was measured against the wrong one's length. It now asks
     the same edition the passage text in the prompt comes from
