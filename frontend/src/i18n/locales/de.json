@@ -2074,7 +2074,6 @@
       "moduleAdded": "Modul hinzugefügt",
       "moduleAddFailed": "Modul konnte nicht hinzugefügt werden",
       "moduleRemoveFailed": "Modul konnte nicht entfernt werden",
-      "moduleOrderFailed": "Reihenfolge der Module konnte nicht gespeichert werden",
       "announcementPostFailed": "Ankündigung konnte nicht veröffentlicht werden",
       "announcementDeleteFailed": "Ankündigung konnte nicht gelöscht werden",
       "eventCreated": "Termin erstellt",

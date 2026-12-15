@@ -1765,7 +1765,6 @@
       "moduleAdded": "Модуль добавлен",
       "moduleAddFailed": "Не удалось добавить модуль",
       "moduleRemoveFailed": "Не удалось удалить модуль",
-      "moduleOrderFailed": "Не удалось сохранить порядок модулей",
       "announcementPostFailed": "Не удалось опубликовать объявление",
       "announcementDeleteFailed": "Не удалось удалить объявление",
       "eventCreated": "Событие создано",

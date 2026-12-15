@@ -1022,41 +1022,6 @@ export interface RetakeRequest {
 }
 
 /**
- * One item with work waiting on it, as the grading queue lists it.
- *
- * Grouped by item rather than by student because that is how marking goes:
- * thirty answers to one prompt in a row, the standard loaded once.
- */
-export interface WaitingGroup {
-  kind: "quiz_answer" | "assignment"
-  item_id: string
-  course_id: string
-  chapter_id: string
-  title: string
-  waiting: number
-  /** The oldest thing in the group — what the queue is ordered by. */
-  oldest: string | null
-  /** What a mark is out of, for an assignment; the grade route refuses more. */
-  max_score?: number | null
-}
-
-/** One piece of work to mark, with what is needed to mark it. */
-export interface WaitingSubmission {
-  submission_id: string
-  student_id: string
-  student_name: string | null
-  submitted_at: string | null
-  content: string | null
-  file_url: string | null
-  /** See `AssignmentSubmission.file_bucket`. */
-  file_bucket?: string | null
-  file_path?: string | null
-  file_name?: string | null
-  /** After the assignment's deadline — see `AssignmentSubmission.is_late`. */
-  is_late?: boolean
-}
-
-/**
  * One piece of work in the marking run, with what it takes to mark it.
  * `id` is what the existing grade route takes: the answer id for an open quiz
  * answer, the submission id for an assignment.
