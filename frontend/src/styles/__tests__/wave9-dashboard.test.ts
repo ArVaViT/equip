@@ -34,6 +34,7 @@ const FILES = [
   resolve(SRC, "components/firstRun/CoursePickerStep.tsx"),
   resolve(SRC, "components/firstRun/EnrollSplash.tsx"),
   resolve(SRC, "components/firstRun/FirstRunFlow.tsx"),
+  resolve(SRC, "components/firstRun/FirstRunScreens.tsx"),
   resolve(SRC, "components/firstRun/PrivacyPolicyStep.tsx"),
   resolve(SRC, "components/firstRun/NameStep.tsx"),
 ];
