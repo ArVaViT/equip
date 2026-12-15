@@ -78,7 +78,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.services.bible.books import find_book
 from app.services.bible.references import BibleRef, parse_references
-from app.services.bible.store import is_locale_bundled, lookup
+from app.services.bible.store import lookup
 from app.services.bible.substitution import canonical_for_display, pre_substitute
 from app.services.daily_challenge.admin import OptionDraft, _log_event, create_question
 from app.services.daily_challenge.llm import GeminiPromptClient, LLMError
@@ -157,10 +157,16 @@ def _fetch_canonical_texts(
     # translation defects: the questions were written that way. The
     # translation layer had already moved to a modern edition; the
     # generator had not, so it kept manufacturing the problem.
+    #
+    # And only those. The King James file stands in for English where
+    # ``canonical_for_display`` says it may — a verse the modern edition
+    # does not carry, or no key at all — and not because the publisher
+    # refused this minute: until 2026-12-11 a 429 here fell through to
+    # the file, and a run generated during one quoted KJV while the next
+    # quoted the Berean Standard Bible. A refused verse fails the run as
+    # "canonical text missing", which is retried, as Russian already was.
     en = canonical_for_display(ref, "en")
     ru = canonical_for_display(ref, "ru")
-    if en is None and is_locale_bundled("en"):
-        en = lookup(ref, "en")
     return en, ru
 
 

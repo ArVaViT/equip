@@ -104,12 +104,15 @@ class TestTheSubstitutionIsDeclined:
         _markered, subs = pre_substitute(text, "en")
         assert [sub.ref for sub in subs] == [BibleRef("acts", 16, 31)]
 
-    def test_a_quotation_that_stops_early_is_still_substituted(self) -> None:
-        # The tail is not a defect: the reader is shown the rest of the
-        # verse the citation names.
+    def test_a_quotation_that_stops_early_is_left_to_the_translator(self) -> None:
+        # Until 2026-12-11 the tail was not counted a defect: the reader
+        # was shown the rest of the verse the citation names. Inside an
+        # author's sentence that rest breaks the sentence, so a part of a
+        # verse is now the model's to translate — see
+        # ``test_a_part_of_a_verse_is_not_the_verse``.
         text = "Acts 16:31 says, 'So they said, Believe on the Lord Jesus Christ, and thou shalt be saved,'"
         _markered, subs = pre_substitute(text, "en")
-        assert [sub.ref for sub in subs] == [BibleRef("acts", 16, 31)]
+        assert subs == []
 
 
 class TestAnEnglishVerseIsNotWrappedTwice:

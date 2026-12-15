@@ -1,35 +1,29 @@
-"""An author who stops quoting partway is still quoting that verse.
+"""An author who stops quoting partway is quoting part of a verse.
 
     Psalm 1:1 states, "Blessed is the man that walketh not in the
     counsel of the ungodly..."
 
-Word for word the opening of the verse. Measured against the whole of
-it, 0.61 — below the threshold — so the substitution was declined and
-the model was left to translate Scripture itself. It rendered *in the
-counsel of the ungodly* into Russian as «во тьме нечестивых», *in the
-darkness of the wicked*, and a reader was served that as the Psalm.
-German and Ukrainian got the same sentence right, which is what a
-paraphrase looks like when it is nobody's edition: sometimes right.
+From 2026-08-22 such a quotation was taken as the verse it begins and the
+whole verse pasted in its place (``_same_words`` scores the opening of a
+verse as a match). On 2026-12-11 that was reversed: inside the author's
+sentence the rest of the verse breaks the sentence — the English Acts
+course read the believers "Every day they continued to meet together in
+the temple courts and broke bread from house to house…" where the author
+had quoted five words of Acts 2:46. A part of a verse now goes to the
+model, which translates the author's words where the author put them;
+see ``test_a_part_of_a_verse_is_not_the_verse``.
 
-The module already states this rule. ``_MAX_CANONICAL_HEAD`` measures
-what stands *in front of* the author's words and declines a quotation
-that starts late, and says in as many words that the tail is
-deliberately not measured — a quotation that stops early is still the
-beginning of the verse the citation names. The similarity ratio was the
-one place that had not been told: it compared against the whole verse
-and read a partial quotation as a poor match rather than a partial one.
-
-Measured over the 1 687 live English sources on 2026-08-22: 81 match
-the whole verse and substitute today, 28 more match its opening exactly,
-and 25 are paraphrases that match neither. The paraphrases are the
-population this must not touch, and the test for them is at the bottom.
+What stays from the old file: ``_same_words`` still reads an opening as
+the verse's words (it answers *whose words*, not *how many*), and a
+paraphrase is still nobody's verse.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from app.services.bible.substitution import _same_words
+from app.services.bible.references import BibleRef
+from app.services.bible.substitution import _same_words, pre_substitute
 
 _PSALM_1_1 = (
     "Blessed is the man that walketh not in the counsel of the ungodly, "
@@ -39,42 +33,35 @@ _THRESHOLD = 0.80
 
 
 class TestTheOpeningWordsOfAVerse:
-    def test_the_live_psalm_quotation_is_recognised(self) -> None:
-        """The row that started this. Under the old reading it scored
-        0.61 and the verse was left to the model."""
+    def test_are_still_read_as_that_verses_words(self) -> None:
         quoted = "Blessed is the man that walketh not in the counsel of the ungodly..."
         assert _same_words(quoted, _PSALM_1_1) >= _THRESHOLD
 
+    def test_are_left_to_the_translator(self) -> None:
+        """The row that started the old rule, under the new one."""
+        _markered, subs = pre_substitute(
+            'Psalm 1:1 states, "Blessed is the man that walketh not in the counsel of the ungodly..."', "en"
+        )
+        assert subs == []
+
     @pytest.mark.parametrize(
-        "quoted,canonical",
+        "text",
         [
-            (
-                "Now it came to pass in the days when the judges ruled, that there was a famine in the land.",
-                "Now it came to pass in the days when the judges ruled, that there was a famine in the land. "
-                "And a certain man of Bethlehemjudah went to sojourn in the country of Moab, he, and his wife, "
-                "and his two sons.",
-            ),
-            (
-                "There was a man in the land of Uz, whose name was Job.",
-                "There was a man in the land of Uz, whose name was Job; and that man was perfect and upright, "
-                "and one that feared God, and eschewed evil.",
-            ),
-            (
-                "Blow ye the trumpet in Zion, and sound an alarm in my holy mountain.",
-                "Blow ye the trumpet in Zion, and sound an alarm in my holy mountain: let all the inhabitants "
-                "of the land tremble: for the day of the LORD cometh, for it is nigh at hand.",
-            ),
+            'Ruth 1:1 opens, "Now it came to pass in the days when the judges ruled, that there was a famine in the land."',
+            'Job 1:1 begins, "There was a man in the land of Uz, whose name was Job."',
+            'Joel 2:1 commands, "Blow ye the trumpet in Zion, and sound an alarm in my holy mountain."',
         ],
     )
-    def test_more_of_the_live_corpus(self, quoted: str, canonical: str) -> None:
-        """Three of the twenty-one documents the change reaches, each one
-        an exact opening followed by a full stop the author chose."""
-        assert _same_words(quoted, canonical) >= _THRESHOLD
+    def test_more_of_the_live_corpus(self, text: str) -> None:
+        """Three of the twenty-one documents the old rule reached, each an
+        exact opening followed by a full stop the author chose: the
+        author's sentence ends where they ended it."""
+        _markered, subs = pre_substitute(text, "en")
+        assert subs == []
 
-    def test_the_whole_verse_quoted_whole_still_scores(self) -> None:
-        """The case that always worked, unchanged — a rule that improves
-        the hard case and breaks the easy one is not an improvement."""
-        assert _same_words(_PSALM_1_1, _PSALM_1_1) == 1.0
+    def test_the_whole_verse_quoted_whole_is_still_substituted(self) -> None:
+        _markered, subs = pre_substitute(f'Psalm 1:1 states, "{_PSALM_1_1}"', "en")
+        assert [sub.ref for sub in subs] == [BibleRef("psalms", 1, 1)]
 
 
 class TestWhatItMustNotReach:
