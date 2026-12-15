@@ -22,6 +22,14 @@ class CourseEvent(Base):
             postgresql_where=text("series_id IS NOT NULL"),
             sqlite_where=text("series_id IS NOT NULL"),
         ),
+        # "The classes of this lesson" (the lesson page), and the SET NULL
+        # when a chapter row is hard-deleted. Most events name no lesson.
+        Index(
+            "ix_course_events_chapter_id",
+            "chapter_id",
+            postgresql_where=text("chapter_id IS NOT NULL"),
+            sqlite_where=text("chapter_id IS NOT NULL"),
+        ),
         Index(
             "ix_course_events_unreminded",
             "event_date",
@@ -68,5 +76,12 @@ class CourseEvent(Base):
     # hour between the two countries' clock changes. NULL for a single
     # event and for series made before the column (the editor's zone then).
     time_zone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The lesson this class is about — "module = one Zoom lecture" — so the
+    # lesson shows its class (time, Join, then the recording) instead of the
+    # teacher retyping it into the text. NULL for most events. One of the
+    # event's own course: the API checks it (``_chapter_of_course``); the
+    # key only keeps it pointing at a row. A lesson's own, like the
+    # recording: it never travels along a series with a "following" edit.
+    chapter_id: Mapped[str | None] = mapped_column(ForeignKey("chapters.id", ondelete="SET NULL"), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column()
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())

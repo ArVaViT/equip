@@ -1645,6 +1645,10 @@
         "header"
       ],
       [
+        "chapter_id",
+        "query"
+      ],
+      [
         "course_id",
         "path"
       ],

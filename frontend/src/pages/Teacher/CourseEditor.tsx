@@ -475,6 +475,7 @@ export default function CourseEditor() {
         pendingScope={events.pendingScope}
         onChooseScope={events.chooseScope}
         onCancelScope={events.cancelScope}
+        chapters={data.structure.chapters}
       />
 
       {isAdmin && (

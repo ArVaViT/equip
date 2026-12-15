@@ -48,6 +48,15 @@ def _as_utc_instant(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=UTC)
 
 
+def _blank_is_none(value: str | None) -> str | None:
+    """No lesson, however it is said. The form's «none» was ``""`` to one
+    route (create: falsy, so none) and an unknown lesson to the other
+    (update: 422); both now read it as ``None``."""
+    if value is None or not value.strip():
+        return None
+    return value
+
+
 def _known_time_zone(value: str | None) -> str | None:
     """An IANA zone the server can step a series in, or ``None``.
 
@@ -98,9 +107,13 @@ class CourseEventCreate(RequestModel):
     duration_minutes: int | None = Field(None, ge=1, le=1440)
     #: Present to create a weekly series instead of one event.
     repeat: EventRepeat | None = None
+    #: The lesson this class is about, one of the course's own. On a new
+    #: series it goes to the first class only: each lecture has its lesson.
+    chapter_id: str | None = Field(None, max_length=36)
 
     _event_date_utc = field_validator("event_date")(_as_utc_instant)
     _meeting_url = field_validator("meeting_url", "recording_url")(_validated_meeting_url)
+    _chapter_id = field_validator("chapter_id")(_blank_is_none)
 
 
 class CourseEventUpdate(RequestModel):
@@ -121,10 +134,14 @@ class CourseEventUpdate(RequestModel):
     #: 20:00 → 19:00 lands at 19:00 on every lesson's own day across a
     #: clock change. Ignored for a single event.
     time_zone: str | None = Field(None, max_length=64)
+    #: ``None`` takes the class off its lesson. This class's own: a series
+    #: edit does not carry it to the other lessons.
+    chapter_id: str | None = Field(None, max_length=36)
 
     _event_date_utc = field_validator("event_date")(_as_utc_instant)
     _meeting_url = field_validator("meeting_url", "recording_url")(_validated_meeting_url)
     _time_zone = field_validator("time_zone")(_known_time_zone)
+    _chapter_id = field_validator("chapter_id")(_blank_is_none)
 
 
 #: Which occurrences of a series an edit or a delete reaches.
@@ -148,6 +165,8 @@ class CourseEventResponse(BaseModel):
     #: «2 из 4» beside the repeat mark, where eight lessons all read «Урок».
     series_index: int | None = None
     series_count: int | None = None
+    #: The lesson this class is about, when the teacher named one.
+    chapter_id: str | None = None
     created_by: UUID
     created_at: datetime
 

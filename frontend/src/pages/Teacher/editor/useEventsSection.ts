@@ -38,6 +38,7 @@ function formForEvent(ev: CourseEvent): EventFormState {
     duration_minutes: ev.duration_minutes ? String(ev.duration_minutes) : "",
     repeat_every: "0",
     repeat_count: EMPTY_EVENT_FORM.repeat_count,
+    chapter_id: ev.chapter_id ?? "",
   }
 }
 
@@ -223,6 +224,14 @@ export function useEventsSection(
       const every = takesTime(form.event_type) ? Number(form.repeat_every) : 0
       const count = Math.min(MAX_SERIES, Math.max(1, Number(form.repeat_count) || 1))
       const lastDay = every > 0 && count > 1 ? seriesLastDay(form.event_date, every, count) : null
+      // The lesson, sent on every save: `null` takes the class off its
+      // lesson, and a form opened from an event carries its link back
+      // unchanged (the calendar's dialog has no lesson picker and must not
+      // drop it). A new series names none — the picker is hidden there,
+      // as each of its classes is its own lecture — and neither does a
+      // deadline, which is not a class.
+      payload.chapter_id =
+        (!editingId && lastDay) || !takesTime(form.event_type) ? null : form.chapter_id || null
       try {
         if (editingId) {
           const updated = await coursesService.updateCourseEvent(

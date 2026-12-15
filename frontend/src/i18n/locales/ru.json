@@ -747,7 +747,10 @@
     "positionEyebrow": "{{current}} из {{total}}",
     "prevChapter": "Предыдущий урок",
     "prevEyebrow": "Назад",
-    "submitAssignmentToComplete": "Отправьте задание, чтобы завершить урок"
+    "submitAssignmentToComplete": "Отправьте задание, чтобы завершить урок",
+    "liveClass": {
+      "heading": "Занятие"
+    }
   },
   "quiz": {
     "result": {
@@ -1755,7 +1758,11 @@
         },
         "editAria": "Редактировать событие «{{title}}»",
         "deleteAria": "Удалить событие «{{title}}»",
-        "notifyHint": "Студенты курса получат уведомление о новом событии и о переносе даты."
+        "notifyHint": "Студенты курса получат уведомление о новом событии и о переносе даты.",
+        "lesson": "Урок курса",
+        "lessonNone": "Без урока",
+        "lessonUnavailable": "Урок удалён",
+        "lessonHint": "Урок сам покажет это занятие: время, ссылку на встречу, потом запись."
       }
     },
     "toast": {

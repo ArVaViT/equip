@@ -11,6 +11,7 @@ import { renderToggleCalloutsIn } from "@/lib/callout-toggle"
 import { attachCopyButtonsIn } from "@/lib/codeblock-copy"
 import { wrapTablesIn } from "@/lib/table-scroll"
 import { ImageLightbox } from "@/components/chapter/ImageLightbox"
+import { LessonClass } from "@/components/chapter/LessonClass"
 import PageSpinner from "@/components/ui/PageSpinner"
 import { Button } from "@/components/ui/button"
 import { coursesService } from "@/services/courses"
@@ -1010,6 +1011,11 @@ export default function ChapterView() {
           {orNotTranslated(t, chapter.title)}
         </h1>
       </header>
+
+      {/* The class this lesson is about, when the teacher linked one: its
+          time, the way in, then the recording. A course's events are for
+          its members — a preview asks for none. */}
+      {!previewing && courseId && <LessonClass courseId={courseId} chapterId={chapter.id} />}
 
       <div
         data-tour="chapter-body"

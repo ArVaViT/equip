@@ -1138,7 +1138,10 @@
     "positionEyebrow": "{{current}} з {{total}}",
     "prevChapter": "Попередній урок",
     "prevEyebrow": "Назад",
-    "submitAssignmentToComplete": "Надішліть завдання, щоб завершити цей урок"
+    "submitAssignmentToComplete": "Надішліть завдання, щоб завершити цей урок",
+    "liveClass": {
+      "heading": "Заняття"
+    }
   },
   "quiz": {
     "result": {
@@ -2146,7 +2149,11 @@
         },
         "editAria": "Редагувати подію {{title}}",
         "deleteAria": "Видалити подію {{title}}",
-        "notifyHint": "Студенти курсу отримають сповіщення про нову подію та про перенесення дати."
+        "notifyHint": "Студенти курсу отримають сповіщення про нову подію та про перенесення дати.",
+        "lesson": "Урок курсу",
+        "lessonNone": "Без уроку",
+        "lessonUnavailable": "Урок видалено",
+        "lessonHint": "Урок сам покаже це заняття: час, посилання на зустріч, потім запис."
       }
     },
     "toast": {

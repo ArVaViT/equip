@@ -20,6 +20,9 @@ export interface CourseEventPayload {
   repeat?: { every_weeks: number; until: string; time_zone: string }
   /** Edits only: the zone a series move is measured in. */
   time_zone?: string
+  /** The lesson this class is about; `null` takes it off. One class's own:
+   *  a series edit does not carry it to the other lessons. */
+  chapter_id?: string | null
 }
 
 export interface IcalFeed {
