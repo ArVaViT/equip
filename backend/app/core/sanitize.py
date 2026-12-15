@@ -345,6 +345,76 @@ def sanitize_multiline_text(value: str) -> str:
     return "\n".join(out).strip()
 
 
+# The tags that make a text HTML rather than text with a ``<`` in it. The
+# same list as ``MARKUP`` in ``frontend/src/lib/plainText.ts``: the reader
+# renders a text as HTML exactly when this matches, so the server cleans
+# exactly those. ``test_rich_or_plain_matches_the_reader`` keeps them equal.
+#
+# ``re.ASCII``: JavaScript's ``\b`` and ``/i`` are ASCII-only, Python's are
+# not. Without it ``<pя>`` ended a word here and not there (and ``<\u017fpan>``, a long s,
+# folded to ``span`` here only), so the two sides disagreed on what is HTML.
+_MARKUP_RE = re.compile(
+    r"</?(?:p|br|div|span|strong|em|b|i|u|a|ul|ol|li|h[1-6]|blockquote)\b[^>]*>",
+    re.IGNORECASE | re.ASCII,
+)
+
+
+def looks_like_markup(value: str) -> bool:
+    """Is this text HTML, by the rule the reader uses to decide?"""
+    return bool(_MARKUP_RE.search(value))
+
+
+def sanitize_rich_or_plain(value: str) -> str:
+    """A text that is either lesson-editor HTML or plain text from before
+    the editor — an assignment's brief.
+
+    HTML goes through ``sanitize_string``, as a lesson block does. Plain
+    text is left exactly as typed: the reader shows it as text (escaped,
+    never ``innerHTML``), and bleach would turn its ``&`` into ``&amp;``
+    — see ``sanitize_multiline_text`` for what that did to a Zoom link.
+    """
+    if not value or not looks_like_markup(value):
+        return value
+    return sanitize_string(value)
+
+
+_LINE_BREAK_RE = re.compile(r"<br\s*/?>|</(?:p|div|li|h[1-6]|blockquote)\s*>", re.IGNORECASE | re.ASCII)
+_LIST_ITEM_RE = re.compile(r"<li\b[^>]*>", re.IGNORECASE | re.ASCII)
+_ANCHOR_RE = re.compile(
+    r"""<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(.*?)</a\s*>""",
+    re.IGNORECASE | re.ASCII | re.DOTALL,
+)
+
+
+def _anchor_as_text(match: re.Match[str]) -> str:
+    href = unescape(match.group(1) or match.group(2) or "").strip()
+    label = match.group(3)
+    shown = " ".join(strip_tags(unescape(label)).split())
+    if not href.lower().startswith(("http://", "https://")) or href == shown:
+        return label
+    return f"{label} ({href})" if shown else href
+
+
+def rich_or_plain_as_text(value: str | None) -> str | None:
+    """The text of a field that is lesson-editor HTML or plain text, for a
+    place that can only show text — a calendar card, an ``.ics`` file, an
+    iCal feed.
+
+    Plain text comes back as it is. HTML keeps what a reader needs from it:
+    paragraphs and list items each on a line of its own (an item marked «•»),
+    and a link's address after its words, since a calendar cannot click a
+    word. Tags go, entities are decoded.
+    """
+    if not value or not looks_like_markup(value):
+        return value
+    text = _ANCHOR_RE.sub(_anchor_as_text, value)
+    text = _LIST_ITEM_RE.sub("\n• ", text)
+    text = _LINE_BREAK_RE.sub("\n", text)
+    # One line per paragraph or item: a calendar's description box is small,
+    # and the closing ``</p></li>`` pairs would leave a gap between items.
+    return "\n".join(line for line in sanitize_multiline_text(text).split("\n") if line)
+
+
 def strip_tags(html: str) -> str:
     """Return the text content of ``html``, with tags replaced by spaces.
 

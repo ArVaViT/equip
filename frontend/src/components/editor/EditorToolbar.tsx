@@ -85,6 +85,8 @@ interface EditorToolbarProps {
   onAddAudio: () => void;
   onAddMath: () => void;
   onSetLink: () => void;
+  /** ``basic`` keeps text formatting and links only (see RichTextEditor). */
+  variant?: "full" | "basic";
 }
 
 /**
@@ -101,8 +103,10 @@ export function EditorToolbar({
   onAddAudio,
   onAddMath,
   onSetLink,
+  variant = "full",
 }: EditorToolbarProps) {
   const { t } = useTranslation();
+  const full = variant === "full";
   return (
     <div
       role="toolbar"
@@ -190,42 +194,48 @@ export function EditorToolbar({
         <Quote size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
       </ToolbarButton>
 
-      <ToolbarButton
-        onClick={() => editor.chain().focus().setHorizontalRule().run()}
-        title={t("blockEditor.toolbar.horizontalRule")}
-      >
-        <Minus size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
-      </ToolbarButton>
+      {full && (
+        <>
+          <ToolbarButton
+            onClick={() => editor.chain().focus().setHorizontalRule().run()}
+            title={t("blockEditor.toolbar.horizontalRule")}
+          >
+            <Minus size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
+          </ToolbarButton>
 
-      <ToolbarDivider />
+          <ToolbarDivider />
 
-      <CalloutDropdown editor={editor} iconSize={TOOLBAR_ICON_SIZE} />
+          <CalloutDropdown editor={editor} iconSize={TOOLBAR_ICON_SIZE} />
 
-      <TableDropdown editor={editor} iconSize={TOOLBAR_ICON_SIZE} />
+          <TableDropdown editor={editor} iconSize={TOOLBAR_ICON_SIZE} />
 
-      <CodeBlockDropdown editor={editor} iconSize={TOOLBAR_ICON_SIZE} />
+          <CodeBlockDropdown editor={editor} iconSize={TOOLBAR_ICON_SIZE} />
 
-      <ToolbarDivider />
+          <ToolbarDivider />
 
-      <ToolbarButton onClick={onAddImage} disabled={uploading} title={t("blockEditor.toolbar.insertImage")}>
-        {uploading ? (
-          <Loader2 size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
-        ) : (
-          <ImageIcon size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
-        )}
-      </ToolbarButton>
+          <ToolbarButton onClick={onAddImage} disabled={uploading} title={t("blockEditor.toolbar.insertImage")}>
+            {uploading ? (
+              <Loader2 size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <ImageIcon size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </ToolbarButton>
 
-      <ToolbarButton onClick={onAddYoutube} title={t("blockEditor.toolbar.insertYoutube")}>
-        <Youtube size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
-      </ToolbarButton>
+          <ToolbarButton onClick={onAddYoutube} title={t("blockEditor.toolbar.insertYoutube")}>
+            <Youtube size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
+          </ToolbarButton>
 
-      <ToolbarButton onClick={onAddAudio} title={t("blockEditor.toolbar.insertAudio")}>
-        <Headphones size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
-      </ToolbarButton>
+          <ToolbarButton onClick={onAddAudio} title={t("blockEditor.toolbar.insertAudio")}>
+            <Headphones size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
+          </ToolbarButton>
 
-      <ToolbarButton onClick={onAddMath} title={t("blockEditor.toolbar.insertMath")}>
-        <Sigma size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
-      </ToolbarButton>
+          <ToolbarButton onClick={onAddMath} title={t("blockEditor.toolbar.insertMath")}>
+            <Sigma size={TOOLBAR_ICON_SIZE} strokeWidth={1.75} aria-hidden="true" />
+          </ToolbarButton>
+        </>
+      )}
+
+      {!full && <ToolbarDivider />}
 
       <ToolbarButton
         onClick={onSetLink}

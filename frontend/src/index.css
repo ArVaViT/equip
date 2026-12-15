@@ -888,7 +888,7 @@
 }
 .prose img {
   /* ``cursor-zoom-in`` advertises the click-to-enlarge affordance.
-   * Click handling lives in ``ChapterView.TextBlockRender`` and
+   * Click handling lives in ``components/chapter/LessonHtml`` and
    * routes through ``<ImageLightbox>``; here we just give the
    * visual hint. Hover lift is editorial polish — small but
    * communicates "interactive". */
@@ -898,6 +898,33 @@
   @apply mt-0;
 }
 .prose > *:last-child {
+  @apply mb-0;
+}
+
+/* An assignment's brief (``AssignmentPanel``): lesson HTML, read in the card
+   under the assignment's own title. The body keeps the reader's size; the
+   headings step down so none of them outranks that title (text-lg), and the
+   paragraphs sit closer — it is a page of instructions, not an article. */
+.prose.prose-brief h1,
+.prose.prose-brief h2 {
+  @apply text-lg mt-5 mb-2;
+}
+.prose.prose-brief h3,
+.prose.prose-brief h4 {
+  @apply text-base mt-4 mb-1.5;
+}
+.prose.prose-brief p,
+.prose.prose-brief ul,
+.prose.prose-brief ol {
+  @apply my-2.5;
+}
+.prose.prose-brief blockquote {
+  @apply my-3;
+}
+.prose.prose-brief > *:first-child {
+  @apply mt-0;
+}
+.prose.prose-brief > *:last-child {
   @apply mb-0;
 }
 

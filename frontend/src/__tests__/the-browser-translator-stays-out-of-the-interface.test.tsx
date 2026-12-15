@@ -46,8 +46,12 @@ function indexHtml(): Document {
   return new DOMParser().parseFromString(source, "text/html")
 }
 
+// The chapter body is rendered by ``LessonHtml`` (moved out of ChapterView so
+// an assignment's brief reads the same); ChapterView must still use it.
 function chapterViewSource(): string {
-  return readFileSync(resolve(__dirname, "../pages/Course/ChapterView.tsx"), "utf8")
+  const view = readFileSync(resolve(__dirname, "../pages/Course/ChapterView.tsx"), "utf8")
+  expect(view).toMatch(/<LessonHtml html=/)
+  return readFileSync(resolve(__dirname, "../components/chapter/LessonHtml.tsx"), "utf8")
 }
 
 describe("the browser translator stays out of the interface", () => {

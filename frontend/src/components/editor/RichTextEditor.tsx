@@ -37,6 +37,16 @@ interface RichTextEditorProps {
    *  ``max_length`` on the backing field — currently 500 000 for
    *  ``chapter_blocks.content``). Omit to show no counter at all. */
   characterLimit?: number;
+  /** ``basic``: the lesson editor with only what a short text needs —
+   *  bold, italic, two heading levels, lists, a quote and links. No
+   *  images, video, audio, tables, callouts, code or math, and no drag
+   *  handle. An assignment's brief is written in it: the same editor and
+   *  the same HTML as a lesson, so it is stored, sanitized, translated and
+   *  rendered the same way. */
+  variant?: "full" | "basic";
+  /** The id of the element that names the editable area — a
+   *  ``contenteditable`` is not labelable, so ``<label htmlFor>`` cannot. */
+  labelledBy?: string;
 }
 
 export default function RichTextEditor({
@@ -45,83 +55,104 @@ export default function RichTextEditor({
   placeholder = "Start writing…",
   editable = true,
   characterLimit,
+  variant = "full",
+  labelledBy,
 }: RichTextEditorProps) {
+  const basic = variant === "basic";
   const { t } = useTranslation();
   const imageUpload = useImageUpload();
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [2, 3] },
-        // Disable the bundled plain-text code block so the
-        // syntax-highlighted ``CodeBlockLowlight`` registered below
-        // owns the node name without a conflict.
-        codeBlock: false,
-      }),
-      Link.configure({
-        openOnClick: false,
-        HTMLAttributes: { class: "text-brand underline cursor-pointer" },
-      }),
-      Placeholder.configure({ placeholder }),
-      Image.configure({
-        HTMLAttributes: {
-          class: "rounded-lg max-w-full h-auto my-4",
-        },
-      }),
-      Callout,
-      YoutubeEmbed,
-      AudioEmbed,
-      // ``resizable: false`` deliberately. Cell-resize emits a
-      // ``<colgroup>`` with inline ``style="width: Npx"`` attrs that
-      // bleach strips on save, so a teacher who resizes a column
-      // would lose the width on the next reload — silently. Tables
-      // stay flexible-width by default until we extend the bleach
-      // allowlist to keep ``col[style]`` through round-trips.
-      Table.configure({ resizable: false, HTMLAttributes: { class: "equip-table" } }),
-      TableRow,
-      TableHeader,
-      TableCell,
-      CodeBlockLowlight.configure({
-        lowlight,
-        defaultLanguage: "plaintext",
-        // ``language-X`` class on the inner ``<code>`` element is what
-        // highlight.js's themes target in CSS, matching the convention
-        // every Markdown renderer and docs theme uses.
-        languageClassPrefix: "language-",
-      }),
-      // The extension is always loaded so ``editor.storage.characterCount.characters()``
-      // is available for the footer. The ``limit`` option only enforces a
-      // hard cap when ``characterLimit`` is set — passing ``null`` /
-      // ``undefined`` keeps input unbounded.
-      CharacterCount.configure({ limit: characterLimit ?? null }),
-      // ``MathExtension`` stores math as ``<span data-type="inlineMath"
-      // data-latex="x^2">...</span>`` markers — tiny, sanitizer-friendly,
-      // KaTeX renders them via NodeView at view time inside the editor.
-      // Outside the editor (``BlockRenderer``) we re-run ``katex.render``
-      // on each marker so the student sees the same math.
-      // ``evaluation: false`` disables the symbolic-math evaluator that
-      // ships with the extension — Bible-school context doesn't need
-      // "$1+2=$" auto-expanding to 3.
-      MathExtension.configure({
-        evaluation: false,
-        renderTextMode: "raw-latex",
-      }),
-    ],
+    extensions: basic
+      ? [
+          StarterKit.configure({ heading: { levels: [2, 3] }, codeBlock: false }),
+          Link.configure({
+            openOnClick: false,
+            HTMLAttributes: { class: "text-brand underline cursor-pointer" },
+          }),
+          Placeholder.configure({ placeholder }),
+          CharacterCount.configure({ limit: characterLimit ?? null }),
+        ]
+      : [
+          StarterKit.configure({
+            heading: { levels: [2, 3] },
+            // Disable the bundled plain-text code block so the
+            // syntax-highlighted ``CodeBlockLowlight`` registered below
+            // owns the node name without a conflict.
+            codeBlock: false,
+          }),
+          Link.configure({
+            openOnClick: false,
+            HTMLAttributes: { class: "text-brand underline cursor-pointer" },
+          }),
+          Placeholder.configure({ placeholder }),
+          Image.configure({
+            HTMLAttributes: {
+              class: "rounded-lg max-w-full h-auto my-4",
+            },
+          }),
+          Callout,
+          YoutubeEmbed,
+          AudioEmbed,
+          // ``resizable: false`` deliberately. Cell-resize emits a
+          // ``<colgroup>`` with inline ``style="width: Npx"`` attrs that
+          // bleach strips on save, so a teacher who resizes a column
+          // would lose the width on the next reload — silently. Tables
+          // stay flexible-width by default until we extend the bleach
+          // allowlist to keep ``col[style]`` through round-trips.
+          Table.configure({ resizable: false, HTMLAttributes: { class: "equip-table" } }),
+          TableRow,
+          TableHeader,
+          TableCell,
+          CodeBlockLowlight.configure({
+            lowlight,
+            defaultLanguage: "plaintext",
+            // ``language-X`` class on the inner ``<code>`` element is what
+            // highlight.js's themes target in CSS, matching the convention
+            // every Markdown renderer and docs theme uses.
+            languageClassPrefix: "language-",
+          }),
+          // The extension is always loaded so ``editor.storage.characterCount.characters()``
+          // is available for the footer. The ``limit`` option only enforces a
+          // hard cap when ``characterLimit`` is set — passing ``null`` /
+          // ``undefined`` keeps input unbounded.
+          CharacterCount.configure({ limit: characterLimit ?? null }),
+          // ``MathExtension`` stores math as ``<span data-type="inlineMath"
+          // data-latex="x^2">...</span>`` markers — tiny, sanitizer-friendly,
+          // KaTeX renders them via NodeView at view time inside the editor.
+          // Outside the editor (``BlockRenderer``) we re-run ``katex.render``
+          // on each marker so the student sees the same math.
+          // ``evaluation: false`` disables the symbolic-math evaluator that
+          // ships with the extension — Bible-school context doesn't need
+          // "$1+2=$" auto-expanding to 3.
+          MathExtension.configure({
+            evaluation: false,
+            renderTextMode: "raw-latex",
+          }),
+        ],
     content,
     editable,
     onUpdate: ({ editor: e }) => {
       onChange(e.getHTML());
     },
-    editorProps: {
-      attributes: {
-        class: "prose max-w-none min-h-[200px] px-4 py-3 focus:outline-none",
-      },
-      handleDrop: (view, event, _slice, moved) =>
-        imageUpload.handleDrop(view, event as DragEvent, moved),
-      handlePaste: (view, event) =>
-        imageUpload.handlePaste(view, event as ClipboardEvent),
-      transformPastedHTML: (html) => imageUpload.transformPastedHTML(html),
-    },
+    editorProps: basic
+      ? {
+          attributes: {
+            class: "prose max-w-none min-h-[120px] px-4 py-3 focus:outline-none",
+            ...(labelledBy ? { "aria-labelledby": labelledBy } : {}),
+          },
+        }
+      : {
+          attributes: {
+            class: "prose max-w-none min-h-[200px] px-4 py-3 focus:outline-none",
+            ...(labelledBy ? { "aria-labelledby": labelledBy } : {}),
+          },
+          handleDrop: (view, event, _slice, moved) =>
+            imageUpload.handleDrop(view, event as DragEvent, moved),
+          handlePaste: (view, event) =>
+            imageUpload.handlePaste(view, event as ClipboardEvent),
+          transformPastedHTML: (html) => imageUpload.transformPastedHTML(html),
+        },
   });
 
   // Syncing the TipTap doc to an externally-controlled `content` prop
@@ -168,6 +199,7 @@ export default function RichTextEditor({
       {editable && (
         <EditorToolbar
           editor={editor}
+          variant={variant}
           uploading={imageUpload.uploading}
           onAddImage={addImage}
           onAddYoutube={addYoutube}
@@ -176,7 +208,7 @@ export default function RichTextEditor({
           onSetLink={setLink}
         />
       )}
-      {editable && (
+      {editable && !basic && (
         // Floating drag-handle that follows the caret / hover. The
         // extension uses floating-ui to anchor itself to the block
         // under the cursor; ``nested`` widens the target set from

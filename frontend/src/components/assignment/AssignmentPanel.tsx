@@ -25,7 +25,8 @@ import type { AiPolicy, Assignment, AssignmentSubmission, SubmissionRubric } fro
 import PageSpinner from "@/components/ui/PageSpinner"
 import { formatDateTimeZoned } from "@/i18n/format"
 import { formatFileSize } from "@/lib/fileSize"
-import { asPlainText } from "@/lib/plainText"
+import { briefAsHtml } from "@/lib/richText"
+import { sanitizeHtml } from "@/lib/sanitize"
 import { orNotTranslated } from "@/lib/untranslated"
 import {
   FileText,
@@ -41,7 +42,7 @@ import {
   X,
   AlertTriangle,
 } from "lucide-react"
-import { ScriptureText } from "@/components/chapter/ScriptureText"
+import { LessonHtml } from "@/components/chapter/LessonHtml"
 
 /**
  * "We could not find out", as distinct from "there is nothing".
@@ -424,6 +425,11 @@ function SingleAssignment({
   // read «Overdue» in red the day after (2026-10-03).
   const isOverdue = !submission && assignment.due_date && new Date(assignment.due_date) < new Date()
 
+  const briefHtml = useMemo(
+    () => (assignment.description ? sanitizeHtml(briefAsHtml(assignment.description)) : ""),
+    [assignment.description],
+  )
+
   const statusConfig: Record<string, { icon: React.ReactNode; label: string; color: string }> = useMemo(
     () => ({
       submitted: {
@@ -459,11 +465,14 @@ function SingleAssignment({
             {orNotTranslated(t, assignment.title)}
           </h2>
         )}
-        {assignment.description && (
-          <p className="prose-verse mt-1.5 text-sm leading-relaxed text-ink-muted text-wrap-safe whitespace-pre-line">
-            {/* A cited verse opens over the page, as it does in a lesson. */}
-            <ScriptureText text={asPlainText(assignment.description)} />
-          </p>
+        {briefHtml && (
+          // Rendered as a lesson is — the same sanitizer, the same renderer —
+          // so a heading, a list or a link in the brief reads as one, and a
+          // cited verse opens over the page. A brief from before the editor
+          // is plain text and is shown as the paragraphs it was typed in.
+          <div className="mt-2">
+            <LessonHtml html={briefHtml} className="prose-brief" newTabLinks />
+          </div>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
           <span className="flex items-center gap-1 tabular-nums">
