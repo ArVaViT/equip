@@ -466,10 +466,12 @@ class CourseTranslationProgress(BaseModel):
     #: teacher does moves them. ``failed_permanent`` — the pipeline gave
     #: up on them after five attempts and an admin has to re-queue them.
     #: ``translating`` — the pipeline has simply not got there yet.
+    #: ``draft`` — a draft with gaps and no job: drafts are not translated
+    #: on their own, so nothing moves until the teacher asks or publishes.
     #: ``None`` when the course is whole. One reason, chosen in that
     #: order, because that is the order of what the teacher needs to
     #: know: a person's gap outranks a machine's.
-    stuck_reason: Literal["needs_review", "failed_permanent", "translating"] | None = None
+    stuck_reason: Literal["needs_review", "failed_permanent", "translating", "draft"] | None = None
     #: How many (field, locale) pairs ``stuck_reason`` covers — the N in
     #: "N fragments are waiting for review".
     stuck_count: int = 0

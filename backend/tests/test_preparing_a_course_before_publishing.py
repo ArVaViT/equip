@@ -328,3 +328,30 @@ def test_every_gap_is_counted_under_some_reason(client: TestClient, db: Session)
 
     assert body["required"] - body["present"] == 3
     assert body["gaps"] == {"missing": 1, "needs_review": 0, "failed": 1, "stale": 1}
+
+
+def test_progress_says_a_draft_waits_to_be_asked_not_that_it_is_translating(client: TestClient, db: Session):
+    """A draft with gaps and no job is not being translated: the pipeline
+    leaves drafts alone until the teacher presses "Translate now" or
+    publishes. It used to answer ``translating`` with ``job_pending`` false
+    — a wait the teacher could sit through forever (seen on a 456-gap
+    draft, 2026-12-10)."""
+    course = _course(db)  # a draft
+
+    body = client.get(f"{_PREFIX}/{course.id}/translation-progress").json()
+
+    assert body["stuck_reason"] == "draft"
+    assert body["stuck_count"] == 3  # en, de, uk — the gaps are still counted
+    assert body["job_pending"] is False
+
+
+def test_a_course_sent_out_with_nothing_queued_is_still_translating(client: TestClient, db: Session):
+    """Only a draft is waiting on the teacher. A course in ``publishing``
+    is picked up by the reconciler on its own, so ``translating`` stays the
+    honest word even with no job queued at this moment."""
+    course = _course(db, status="publishing")
+
+    body = client.get(f"{_PREFIX}/{course.id}/translation-progress").json()
+
+    assert body["stuck_reason"] == "translating"
+    assert body["job_pending"] is False

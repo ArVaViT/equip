@@ -115,9 +115,10 @@ export function CourseTranslationCard({
   // A job is queued or running right now — the wait is the ordinary kind.
   const working = !done && progress.job_pending
   // Nothing scheduled and nothing parked: on a draft that is the normal
-  // state (drafts are not translated until asked); on a course already
-  // sent out the reconciler picks it up on its own.
-  const idle = !done && !working && reason === "translating"
+  // state (drafts are not translated until asked — the server says
+  // ``draft``); on a course already sent out the reconciler picks it up on
+  // its own.
+  const idle = !done && !working && (reason === "translating" || reason === "draft")
   // What the remaining number is made of, where it is not simply "not
   // translated yet". A field that failed or went stale is as empty for a
   // reader as a missing one, and until 2026-12-11 neither was named
@@ -246,7 +247,7 @@ export function CourseTranslationCard({
           data-testid="translation-reason"
           className="border-t border-edge px-5 py-3 text-sm text-ink-muted dark:border-white/5"
         >
-          {status === "draft"
+          {reason === "draft" || status === "draft"
             ? t("courseTranslation.notStartedYet")
             : t("courseTranslation.continuesOnItsOwn")}
         </p>

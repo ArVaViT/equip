@@ -1055,6 +1055,27 @@ details.callout-toggle > summary + * {
    * one step). */
   @apply bg-muted/80 font-semibold text-left text-foreground;
 }
+/* Words stay whole inside a cell. `.prose` lets a word break anywhere and
+ * hyphenates; both are right in a paragraph, but in a table with automatic
+ * layout they also lower the narrowest width a column accepts, so on a 390px
+ * phone a column shrank to a letter or two and read «Ан-тио-хия»,
+ * «Афи-ны». Measured in Chromium at 390px: `break-word` alone still
+ * hyphenated every column; `hyphens: manual` with it kept every word whole.
+ * The table may then be wider than the screen — `.table-scroll` (wrapped
+ * around each table by lib/table-scroll in the chapter render) scrolls it
+ * sideways instead of the page. Any table, with the editor's class or not:
+ * HTML that came in through the API carries a bare `<table>`. */
+.prose td,
+.prose th {
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+.prose .table-scroll {
+  @apply my-6 overflow-x-auto;
+}
+.prose .table-scroll > table {
+  @apply my-0;
+}
 /* Subtle row hover — only inside the editor's ProseMirror surface
  * AND in the student-facing prose render. Helps teachers track a
  * single row across wide tables (synoptic parallels, comparison
