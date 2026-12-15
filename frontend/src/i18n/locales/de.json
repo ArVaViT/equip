@@ -978,7 +978,8 @@
       "is_correct": "richtige Antwort",
       "order_index": "Reihenfolge",
       "meeting_url": "Link zum Meeting",
-      "recording_url": "Link zur Aufzeichnung"
+      "recording_url": "Link zur Aufzeichnung",
+      "explanation": "Erklärung"
     },
     "validation": {
       "less_than_equal": "höchstens {{le}}",
@@ -1114,7 +1115,8 @@
       "correct": "Richtig",
       "incorrect": "Falsch",
       "yourAnswer": "Ihre Antwort",
-      "rightAnswer": "richtige Antwort"
+      "rightAnswer": "richtige Antwort",
+      "explanation": "Warum"
     },
     "answerAll": "Beantworten Sie alle Fragen, um abzugeben",
     "attemptPoints": "{{score}}/{{max}} Punkte",
@@ -1291,7 +1293,11 @@
         "True": "Richtig",
         "False": "Falsch"
       },
-      "typeLockedSummary": "Dieser Test wurde bereits abgelegt, daher behalten beantwortete Fragen ihren Typ. Wortlaut, Punkte und richtige Antwort lassen sich weiter korrigieren; für einen anderen Fragetyp fügen Sie eine neue Frage hinzu."
+      "typeLockedSummary": "Dieser Test wurde bereits abgelegt, daher behalten beantwortete Fragen ihren Typ. Wortlaut, Punkte und richtige Antwort lassen sich weiter korrigieren; für einen anderen Fragetyp fügen Sie eine neue Frage hinzu.",
+      "explanationLabel": "Erklärung (optional)",
+      "explanationPlaceholder": "Warum diese Antwort richtig ist",
+      "explanationHint": "Die Studierenden sehen die Erklärung nach dem Absenden neben dem Ergebnis. In einer Prüfung wird sie nicht gezeigt, weil dort die richtigen Antworten verborgen bleiben.",
+      "explanationHintOpen": "Bei offenen Fragen (Kurzantwort, Aufsatz) wird die Erklärung nicht angezeigt: Dort wäre sie die Musterlösung."
     },
     "save": {
       "saving": "Wird gespeichert …",

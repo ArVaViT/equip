@@ -391,6 +391,9 @@ export interface QuizQuestion {
   order_index: number
   points: number
   min_words: number | null
+  /** Why the right answer is right. The teacher's routes only: the quiz a
+   *  student answers never carries it (see `QuizAnswerResult.explanation`). */
+  explanation?: string | null
   options: QuizOption[]
 }
 
@@ -415,6 +418,10 @@ export interface QuizAnswerResult {
   points_earned: number
   grader_comment: string | null
   correct_option_id: string | null
+  /** The teacher's explanation, in the reader's language. Sent with a
+   *  finished attempt under the rule `correct_option_id` is (never on an
+   *  exam); absent where there is none or it is not translated yet. */
+  explanation?: string | null
 }
 
 export interface PendingAnswer {

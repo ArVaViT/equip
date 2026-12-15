@@ -43,6 +43,7 @@ const FIELD_KEYS = new Set([
   "question_type",
   "points",
   "min_words",
+  "explanation",
   "options",
   "option_text",
   "is_correct",

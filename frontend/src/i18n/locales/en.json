@@ -978,7 +978,8 @@
       "is_correct": "correct answer",
       "order_index": "order",
       "meeting_url": "meeting link",
-      "recording_url": "recording link"
+      "recording_url": "recording link",
+      "explanation": "explanation"
     },
     "validation": {
       "less_than_equal": "must be no more than {{le}}",
@@ -1114,7 +1115,8 @@
       "correct": "Correct",
       "incorrect": "Incorrect",
       "yourAnswer": "your answer",
-      "rightAnswer": "right answer"
+      "rightAnswer": "right answer",
+      "explanation": "Why"
     },
     "answerAll": "Answer all questions to submit",
     "attemptPoints": "{{score}}/{{max}} points",
@@ -1291,7 +1293,11 @@
         "True": "True",
         "False": "False"
       },
-      "typeLockedSummary": "Students have already taken this quiz, so answered questions keep their type. You can still correct the wording, points and the right answer; for a different kind of question, add a new one."
+      "typeLockedSummary": "Students have already taken this quiz, so answered questions keep their type. You can still correct the wording, points and the right answer; for a different kind of question, add a new one.",
+      "explanationLabel": "Explanation (optional)",
+      "explanationPlaceholder": "Why this answer is right",
+      "explanationHint": "Shown to the student next to the result once they submit. Not shown on an exam, which hides the right answers.",
+      "explanationHintOpen": "Not shown to students on open questions (short answer, essay): there it would be the model answer."
     },
     "save": {
       "saving": "Saving...",

@@ -149,6 +149,16 @@ def _add_answer_row(
     )
 
 
+def shows_correct_answers(quiz: Quiz) -> bool:
+    """Whether a finished attempt is told the right answers.
+
+    Not on an exam. The one rule for everything that gives an answer away:
+    ``correct_option_id`` and the teacher's explanation of it — the latter
+    on auto-marked questions only (``submit_quiz``).
+    """
+    return quiz.quiz_type != "exam"
+
+
 def persist_answers(
     db: Session,
     attempt: QuizAttempt,
@@ -163,7 +173,7 @@ def persist_answers(
     Returns ``(total_score, answer_results)``. Exam attempts do not leak
     the correct option back to the student.
     """
-    show_correct = quiz.quiz_type != "exam"
+    show_correct = shows_correct_answers(quiz)
     total_score = 0
     answer_results: list[QuizAnswerResult] = []
     answered: set[Any] = set()

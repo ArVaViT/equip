@@ -1,6 +1,6 @@
 import type { QuizQuestionSave, QuizUpdateData } from "@/services/quizzes"
 import type { Quiz } from "@/types"
-import type { DraftQuestion } from "./types"
+import { explanationToSend, type DraftQuestion } from "./types"
 
 /** The editor's state, normalised the way the API stores it. */
 export interface DraftSnapshot {
@@ -81,7 +81,8 @@ export function planInPlaceSave(existing: Quiz, draft: DraftSnapshot): InPlacePl
       question.question_type !== saved.question_type ||
       question.order_index !== saved.order_index ||
       question.points !== saved.points ||
-      (question.min_words ?? null) !== (saved.min_words ?? null)
+      (question.min_words ?? null) !== (saved.min_words ?? null) ||
+      explanationToSend(question.explanation) !== (saved.explanation ?? null)
     for (const option of question.options) {
       const savedOption = savedOptions.get(option.id)
       if (!savedOption) return null
@@ -99,6 +100,7 @@ export function planInPlaceSave(existing: Quiz, draft: DraftSnapshot): InPlacePl
         order_index: question.order_index,
         points: question.points,
         min_words: question.question_type === "essay" ? (question.min_words ?? null) : null,
+        explanation: explanationToSend(question.explanation),
         options: question.options.map((option) => ({
           id: option.id,
           option_text: option.option_text,

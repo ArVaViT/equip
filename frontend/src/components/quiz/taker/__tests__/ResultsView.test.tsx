@@ -82,4 +82,29 @@ describe("ResultsView", () => {
     // The key stays hidden.
     expect(screen.queryByText(i18n.t("quiz.result.rightAnswer"))).toBeNull()
   })
+
+  it("shows the teacher's explanation beside the question it explains, and only there", () => {
+    const explained = {
+      ...result,
+      answers: result.answers!.map((a) =>
+        a.question_id === "q2" ? { ...a, explanation: "Павел писал из Коринфа в Рим." } : a,
+      ),
+    } as QuizAttempt
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ResultsView
+          result={explained}
+          quiz={{ passing_score: 70 } as Quiz}
+          questions={questions}
+          answers={{ q1: { selected_option_id: "a" }, q2: { selected_option_id: "c" } } as never}
+        />
+      </I18nextProvider>,
+    )
+    const why = screen.getByText("Павел писал из Коринфа в Рим.")
+    const card = why.closest("div.rounded-md")!
+    expect(within(card as HTMLElement).getByText("Где?")).toBeInTheDocument()
+    expect(within(card as HTMLElement).getByText(`${i18n.t("quiz.result.explanation")}:`, { exact: false })).toBeInTheDocument()
+    // One explanation, one label: the unexplained question has neither.
+    expect(screen.getAllByText(`${i18n.t("quiz.result.explanation")}:`, { exact: false })).toHaveLength(1)
+  })
 })

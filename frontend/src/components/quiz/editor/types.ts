@@ -15,6 +15,8 @@ export interface DraftQuestion {
   order_index: number
   points: number
   min_words: number | null
+  /** As typed; blank means none. */
+  explanation: string
   options: DraftOption[]
 }
 
@@ -45,6 +47,11 @@ export function getTrueFalseLabel(optionText: string, t: TFunction): string {
   return optionText
 }
 
+/** What the server is sent for a draft's explanation: blank is none. */
+export function explanationToSend(text: string): string | null {
+  return text.trim() ? text : null
+}
+
 export function makeDefaultOption(order: number): DraftOption {
   return { id: uid(), option_text: "", is_correct: false, order_index: order }
 }
@@ -57,6 +64,7 @@ export function makeDefaultQuestion(order: number): DraftQuestion {
     order_index: order,
     points: 1,
     min_words: null,
+    explanation: "",
     options: [makeDefaultOption(0), makeDefaultOption(1)],
   }
 }

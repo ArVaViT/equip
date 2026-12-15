@@ -595,6 +595,41 @@ def delete_entity_cv_rows(
     return deleted
 
 
+def delete_entity_field_cv_rows(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_id: str | uuid.UUID,
+    field: str,
+) -> int:
+    """Remove one optional field of an entity, in every language. Returns
+    the number of ``content_versions`` rows deleted.
+
+    ``dual_write_entity_content`` skips a blank text on purpose — a save
+    that did not mention a field must not erase it — so it cannot express
+    "the author took this text away". This is that, for a field that is
+    allowed to be absent (a quiz question's explanation). Every locale
+    goes, the machine's translations with the author's source, because a
+    translation of a text the author withdrew is not a text anybody wrote;
+    an unreleased staged edit of the field goes too, or it would be
+    promoted back over the removal.
+    """
+    from app.services.staged_edits import clear_staged_field
+
+    eid_str = str(entity_id)
+    deleted = (
+        db.query(ContentVersion)
+        .filter(
+            ContentVersion.entity_type == entity_type,
+            ContentVersion.entity_id == eid_str,
+            ContentVersion.field == field,
+        )
+        .delete(synchronize_session=False)
+    )
+    clear_staged_field(db, entity_type=entity_type, entity_id=eid_str, field=field)
+    return deleted
+
+
 def delete_entities_cv_rows(
     db: Session,
     *,

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import Depends, Query, status
+from fastapi import Depends, Header, Query, status
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.dependencies import (
@@ -19,12 +19,14 @@ from app.core.metrics import increment
 from app.models.enrollment import Enrollment
 from app.models.quiz import Quiz, QuizAttempt, QuizQuestion
 from app.models.user import User
+from app.schemas.locale import normalize_locale
 from app.schemas.quiz import QuizAttemptResponse, QuizSubmitRequest
 from app.services import quiz_service
 from app.services.course_service import sync_enrollment_progress
 from app.services.late_work import is_late, module_due_date_for_chapter
+from app.services.translation.resolve_for_display import fetch_quiz_explanations
 
-from ._deps import get_quiz_or_404, verify_quiz_owner
+from ._deps import course_source_locale_for_chapter, get_quiz_or_404, verify_quiz_owner
 from ._router import router
 
 
@@ -56,6 +58,7 @@ def _attempt_response(attempt: QuizAttempt, module_due: datetime | None) -> Quiz
 def submit_quiz(
     quiz_id: UUID,
     data: QuizSubmitRequest,
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -75,7 +78,8 @@ def submit_quiz(
     flag therefore stays ``False`` for any quiz with at least one
     manual question until the teacher grades enough of them to clear
     ``passing_score``. Exam attempts deliberately don't leak the
-    ``correct_option_id`` back to the student.
+    ``correct_option_id`` back to the student — nor the teacher's
+    explanation of it, which travels under the same rule.
     """
     # Cheap pre-check WITHOUT FOR UPDATE first — if the user isn't
     # enrolled, we can 403 without serializing other students on the
@@ -145,6 +149,27 @@ def submit_quiz(
     # answers to clear ``passing_score``.
     attempt.passed = max_score > 0 and percentage >= quiz.passing_score
     attempt.completed_at = datetime.now(UTC)
+
+    # Why each right answer is right — on exactly the answers whose right
+    # answer was just revealed. ``correct_option_id`` is the one decision
+    # (``persist_answers``: not on an exam); an explanation shown where the
+    # right option is hidden would give it away in words.
+    #
+    # Only on auto-marked questions. On an essay or a short answer the
+    # explanation is, in effect, the model answer: on a quiz with attempts
+    # to spare a student could hand in a blank essay, read it, and write
+    # it out on the next attempt. Those questions have no right option to
+    # reveal either, so they get nothing.
+    if quiz_service.shows_correct_answers(quiz):
+        explained = [q for q in quiz.questions if q.question_type in quiz_service.AUTO_GRADED_QUESTION_TYPES]
+        explanations = fetch_quiz_explanations(
+            db,
+            [str(q.id) for q in explained],
+            display_locale=normalize_locale(accept_language),
+            source_locale=normalize_locale(course_source_locale_for_chapter(db, quiz.chapter_id)),
+        )
+        for result in answer_results:
+            result.explanation = explanations.get(str(result.question_id))
 
     newly_completed_chapter = False
     if attempt.passed:

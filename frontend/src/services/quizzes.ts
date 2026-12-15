@@ -22,6 +22,7 @@ type QuizCreateData = {
     order_index: number
     points: number
     min_words?: number | null
+    explanation?: string | null
     options: Array<{
       option_text: string
       is_correct: boolean
@@ -64,6 +65,9 @@ export type QuizQuestionSave = {
   order_index: number
   points: number
   min_words: number | null
+  /** ``null`` removes it. Always sent by this editor; a body without the
+   *  field leaves the stored explanation alone. */
+  explanation: string | null
   options: Array<{
     id: string
     option_text: string

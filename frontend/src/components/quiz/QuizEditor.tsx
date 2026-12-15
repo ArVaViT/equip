@@ -21,7 +21,7 @@ import {
   type InPlacePlan,
   type QuizEditorMode,
 } from "./editor"
-import type { DraftQuestion } from "./editor/types"
+import { explanationToSend, type DraftQuestion } from "./editor/types"
 
 interface QuizEditorProps {
   chapterId: string
@@ -78,6 +78,7 @@ export default function QuizEditor({
       order_index: q.order_index,
       points: q.points,
       min_words: q.question_type === "essay" ? (q.min_words ?? null) : null,
+      explanation: explanationToSend(q.explanation),
       options: q.options.map((o) => ({
         option_text: o.option_text,
         is_correct: o.is_correct,
