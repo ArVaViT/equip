@@ -526,6 +526,9 @@ def record_mt_failure(
                 if existing.attempts >= CONTENT_VERSION_MAX_ATTEMPTS
                 else ContentVersionStatus.FAILED
             )
+            # The failure is this pipeline's, whatever generation the row
+            # held before. See the note on the new row below.
+            existing.translator_version = TRANSLATOR_VERSION
         existing.source_locale = source_locale
         existing.source_hash = source_hash
         if source_version_id is not None:
@@ -553,6 +556,13 @@ def record_mt_failure(
         source_locale=source_locale,
         source_hash=source_hash,
         source_version_id=source_version_id,
+        # Which pipeline failed. Left at the column's default of 0, every
+        # failed row read as one "made by an older pipeline", and
+        # completeness reports that as ``stale`` before it looks at the
+        # status — so the translation-progress card counted fifty-five
+        # failed Acts lesson bodies (2026-12-11) under no reason it
+        # showed: "missing 0, failed 0" over empty fields.
+        translator_version=TRANSLATOR_VERSION,
     )
     db.add(new_row)
     db.flush()

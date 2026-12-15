@@ -27,6 +27,12 @@ export interface TranslationGapSummary {
   needs_review: number
   /** The provider call did not produce text. Retryable. */
   failed: number
+  /**
+   * Translated from wording the author has since changed, or by an older
+   * pipeline; it has to be translated again. Optional only so a response
+   * from a backend that predates the field still type-checks at runtime.
+   */
+  stale?: number
 }
 
 /**

@@ -118,6 +118,17 @@ export function CourseTranslationCard({
   // state (drafts are not translated until asked); on a course already
   // sent out the reconciler picks it up on its own.
   const idle = !done && !working && reason === "translating"
+  // What the remaining number is made of, where it is not simply "not
+  // translated yet". A field that failed or went stale is as empty for a
+  // reader as a missing one, and until 2026-12-11 neither was named
+  // anywhere: the card said "61 left" and nothing about fifty-five lesson
+  // bodies that had failed and would not come back on their own.
+  const breakdown = done
+    ? []
+    : ([
+        ["gapsFailed", progress.gaps.failed],
+        ["gapsStale", progress.gaps.stale ?? 0],
+      ] as const).filter(([, count]) => count > 0)
 
   return (
     <section className="mb-6 overflow-hidden rounded-card border border-edge bg-card shadow-card dark:border-transparent">
@@ -188,6 +199,17 @@ export function CourseTranslationCard({
               </span>{" "}
               {t("courseTranslation.behindBy", { count })}
             </li>
+          ))}
+        </ul>
+      )}
+
+      {breakdown.length > 0 && (
+        <ul
+          data-testid="translation-breakdown"
+          className="flex flex-wrap gap-x-4 gap-y-1 border-t border-edge px-5 py-3 text-sm text-ink-muted dark:border-white/5"
+        >
+          {breakdown.map(([key, count]) => (
+            <li key={key}>{t(`courseTranslation.${key}`, { count })}</li>
           ))}
         </ul>
       )}

@@ -3396,7 +3396,9 @@
     "couldNotTranslate_one": "{{count}} Abschnitt konnte nicht automatisch übersetzt werden. Wir wissen bereits davon und übersetzen ihn von Hand — Sie müssen nichts tun.",
     "couldNotTranslate_other": "{{count}} Abschnitte konnten nicht automatisch übersetzt werden. Wir wissen bereits davon und übersetzen sie von Hand — Sie müssen nichts tun.",
     "notStartedYet": "Die Übersetzung hat noch nicht begonnen. Klicken Sie auf „Für die Veröffentlichung vorbereiten“ — oder sie beginnt von selbst, wenn Sie den Kurs veröffentlichen.",
-    "continuesOnItsOwn": "Die Übersetzung läuft von selbst weiter — Sie müssen nichts tun."
+    "continuesOnItsOwn": "Die Übersetzung läuft von selbst weiter — Sie müssen nichts tun.",
+    "gapsFailed": "Beim letzten Mal nicht übersetzt: {{count}}",
+    "gapsStale": "Übersetzung veraltet: {{count}}"
   },
   "verify": {
     "eyebrow": "ECHTHEIT",

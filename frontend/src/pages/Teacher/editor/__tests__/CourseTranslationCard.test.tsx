@@ -156,4 +156,23 @@ describe("CourseTranslationCard — is anything going to happen?", () => {
     expect(reason.textContent).toMatch(/с вашей стороны ничего делать не нужно/u)
     expect(reason.textContent).not.toMatch(/очеред|джоб|пайплайн/iu)
   })
+
+  it("names the fields that failed or went out of date instead of leaving them inside one number", () => {
+    // 2026-12-11, the Acts draft: fifty-five lesson bodies in Ukrainian
+    // and German had failed, and the card said only how many were left.
+    renderCard(
+      makeProgress({
+        job_pending: false,
+        gaps: { missing: 0, needs_review: 0, failed: 55, stale: 6 },
+      }),
+    )
+    const breakdown = screen.getByTestId("translation-breakdown")
+    expect(breakdown.textContent).toMatch(/Failed last time: 55/)
+    expect(breakdown.textContent).toMatch(/out of date: 6/)
+  })
+
+  it("lists nothing when the remaining fields are only untranslated, or the course is whole", () => {
+    renderCard(makeProgress())
+    expect(screen.queryByTestId("translation-breakdown")).not.toBeInTheDocument()
+  })
 })

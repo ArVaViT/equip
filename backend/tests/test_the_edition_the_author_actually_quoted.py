@@ -40,13 +40,25 @@ def acts_8_4():
 
 
 class TestEveryEditionIsWorthComparing:
-    def test_both_the_api_and_the_bundle_are_offered(self, acts_8_4, monkeypatch) -> None:
-        monkeypatch.setattr(sub, "fetch_verse", lambda ref, locale: ACTS_8_4_PARAPHRASE)
+    def test_the_bundle_is_offered_and_the_russian_paraphrase_is_not_asked(self, acts_8_4, monkeypatch) -> None:
+        # Until 2026-12-11 the API's Russian wording was offered too. It
+        # never decided a match (0.42 against 0.89) and its requests spent
+        # the key the translation's own verses needed — see
+        # ``test_the_source_verse_is_checked_at_home_first``.
+        asked: list[str] = []
+        monkeypatch.setattr(sub, "fetch_verse", lambda ref, locale: asked.append(locale) or ACTS_8_4_PARAPHRASE)
         candidates = canonical_candidates_for_source(acts_8_4, "ru")
-        assert ACTS_8_4_PARAPHRASE in candidates
+        assert ACTS_8_4_PARAPHRASE not in candidates
+        assert asked == []
         assert any("благовествовали" in c for c in candidates), (
             "the bundled Synodal text is what the authors actually quote"
         )
+
+    def test_both_the_api_and_the_bundle_are_offered_where_authors_quote_either(self, acts_8_4, monkeypatch) -> None:
+        monkeypatch.setattr(sub, "fetch_verse", lambda ref, locale: "A modern English wording.")
+        candidates = canonical_candidates_for_source(acts_8_4, "en")
+        assert "A modern English wording." in candidates
+        assert len(candidates) == 2, "the KJV bundle is offered alongside"
 
     def test_one_edition_is_not_repeated(self, acts_8_4, monkeypatch) -> None:
         # If the API happens to serve the same text as the bundle, it is

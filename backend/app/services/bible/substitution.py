@@ -469,30 +469,67 @@ def _first_verse_these_words_are(
     first that passes wins. Where they came from a book-less citation
     that order is proximity, and the words are what actually decide —
     the same division of labour ``_candidate_references`` draws.
+
+    The bundled edition is asked first, and the publisher only when the
+    bundle does not settle it. Until 2026-12-11 every candidate went to
+    YouVersion in the *source* language before the bundle was looked
+    at, although for a Russian author the bundle's Synodal text is the
+    one that matches (see ``canonical_candidates_for_source``). A lesson
+    of the Acts course cites 60 to 90 verses, so one pass spent the key's
+    quota on Russian lookups whose answers decided nothing; the 429 that
+    followed holds *every* lookup in the process (``api_source``), and
+    the Ukrainian and German verses the translation actually needed were
+    never asked for. Every lesson body in both languages sat at
+    ``scripture_withheld`` night after night. A quotation the bundle
+    already recognises needs nothing from the network.
     """
     for ref in candidates:
-        wordings = canonical_candidates_for_source(ref, source_locale)
-        if not wordings:
-            continue
-        # Best of every wording we hold, not the first one that
-        # answered: the author quoted *some* edition, and which one is
-        # not ours to assume.
-        best = max(wordings, key=lambda wording: _same_words(author_text, wording))
-        ratio = _same_words(author_text, best)
-        if ratio < threshold:
+        bundled = lookup(ref, source_locale)
+        if bundled is not None and _these_are_the_words(
+            author_text, [bundled], ref, source_locale, threshold, quiet=True
+        ):
+            return ref
+        if _these_are_the_words(
+            author_text, canonical_candidates_for_source(ref, source_locale), ref, source_locale, threshold
+        ):
+            return ref
+    return None
+
+
+def _these_are_the_words(
+    author_text: str,
+    wordings: list[str],
+    ref: BibleRef,
+    source_locale: LocaleCode,
+    threshold: float,
+    *,
+    quiet: bool = False,
+) -> bool:
+    """Whether ``author_text`` is the same span of words as the best of
+    ``wordings``. ``quiet`` for a first look that will be repeated with
+    more editions, so a decline is logged once, by the full answer."""
+    if not wordings:
+        return False
+    # Best of every wording we hold, not the first one that
+    # answered: the author quoted *some* edition, and which one is
+    # not ours to assume.
+    best = max(wordings, key=lambda wording: _same_words(author_text, wording))
+    ratio = _same_words(author_text, best)
+    if ratio < threshold:
+        if not quiet:
             logger.debug("Bible quote similarity %.2f below threshold for %s — leaving as-is", ratio, ref)
-            continue
-        head = _canonical_head(author_text, best)
-        if head > _MAX_CANONICAL_HEAD:
+        return False
+    head = _canonical_head(author_text, best)
+    if head > _MAX_CANONICAL_HEAD:
+        if not quiet:
             logger.info(
                 "scripture_quotation_starts_inside_verse ref=%s locale=%s head=%d",
                 ref,
                 source_locale,
                 head,
             )
-            continue
-        return ref
-    return None
+        return False
+    return True
 
 
 def _bare_reference_candidates(
@@ -1378,6 +1415,14 @@ def canonical_for_display(ref: BibleRef, locale: str) -> str | None:
     return lookup(ref, locale)  # type: ignore[arg-type]
 
 
+#: Source languages whose authors quote the bundled edition, so that
+#: recognising their quotations needs nothing from the network. Russian:
+#: the catalogue's authors quote the Synodal text the bundle carries.
+#: Not English — its bundle is the KJV, and authors here also quote modern
+#: editions only the API has (see ``_MAX_CANONICAL_HEAD``).
+_AUTHORS_QUOTE_THE_BUNDLE: Final[frozenset[str]] = frozenset({"ru"})
+
+
 def canonical_candidates_for_source(ref: BibleRef, locale: str) -> list[str]:
     """Every wording of this verse worth comparing an author against.
 
@@ -1399,9 +1444,19 @@ def canonical_candidates_for_source(ref: BibleRef, locale: str) -> list[str]:
     comparison. That is also why the bundle is safe here while it stays
     barred from the display direction, where a misaligned file (#990)
     would put the wrong verse in front of a student.
+
+    Russian is not sent to the API at all (``_AUTHORS_QUOTE_THE_BUNDLE``).
+    The 0.42 above says the API wording cannot be what a Russian author
+    quoted, so asking it decides nothing, and it is not free: recognising
+    one lesson of the Acts course tries every citation, including every
+    bare ``(ст. 5)`` against every book the lesson names, and asked the
+    API for 8 832 Russian verses across 23 lessons (2026-12-11). The
+    first 429 holds every lookup in the process, so the Ukrainian and
+    German verses the translation was waiting for were never asked, in
+    23 lessons of 23, and the lesson bodies stayed untranslated.
     """
     candidates: list[str] = []
-    if locale in API_BIBLE_IDS:
+    if locale in API_BIBLE_IDS and locale not in _AUTHORS_QUOTE_THE_BUNDLE:
         from_api = fetch_verse(ref, locale)  # type: ignore[arg-type]
         if from_api is not None:
             candidates.append(from_api)

@@ -417,12 +417,19 @@ class CourseTranslationResponse(BaseModel):
 
 
 class TranslationGapSummary(BaseModel):
-    """Why a course is not ready, in the three shapes that need different
-    work from a person: waiting, reading, retrying."""
+    """Why a course is not ready: waiting, reading, retrying — and
+    re-translating what was translated from wording that has since
+    changed, or by an older pipeline.
+
+    The four add up to ``required - present``. Until 2026-12-11 there
+    were three, and a stale row counted in ``by_locale`` and in the
+    remaining total while appearing under no reason at all.
+    """
 
     missing: int = 0
     needs_review: int = 0
     failed: int = 0
+    stale: int = 0
 
 
 class CourseTranslationProgress(BaseModel):
