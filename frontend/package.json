@@ -114,7 +114,7 @@
     "@aarkue/tiptap-math-extension": {
       "katex": "$katex"
     },
-    "postcss-selector-parser": "^7.1.6",
+    "postcss-selector-parser": "^7.2.1",
     "minimatch@^10": "^11.0.1"
   }
 }
