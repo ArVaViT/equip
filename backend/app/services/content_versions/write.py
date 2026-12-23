@@ -627,15 +627,18 @@ def delete_entity_field_cv_rows(
     from app.services.staged_edits import clear_staged_field
 
     eid_str = str(entity_id)
-    deleted = (
-        db.query(ContentVersion)
-        .filter(
-            ContentVersion.entity_type == entity_type,
-            ContentVersion.entity_id == eid_str,
-            ContentVersion.field == field,
-        )
-        .delete(synchronize_session=False)
+    rows = db.query(ContentVersion).filter(
+        ContentVersion.entity_type == entity_type,
+        ContentVersion.entity_id == eid_str,
+        ContentVersion.field == field,
     )
+    # Locked first, deleted in a second statement. A translation run that
+    # has superseded one of these rows and not committed yet makes us wait
+    # here; a DELETE that waited would not see the rows the run inserted,
+    # and they would outlive the text (``VersionStore.discard_withdrawn``
+    # is the other half: a run that commits after us).
+    rows.with_entities(ContentVersion.id).with_for_update().all()
+    deleted = rows.delete(synchronize_session=False)
     clear_staged_field(db, entity_type=entity_type, entity_id=eid_str, field=field)
     return deleted
 

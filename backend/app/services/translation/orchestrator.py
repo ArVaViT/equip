@@ -179,6 +179,7 @@ def translate_entity_fields(
         target_locales=target_locales,
         context=context,
     )
+    authored_before = active_store.authored(db, tasks)
     result = execute_plan(
         db,
         tasks,
@@ -186,6 +187,7 @@ def translate_entity_fields(
         store=active_store,
         budget=budget,
     )
+    active_store.discard_withdrawn(db, tasks, authored_before=authored_before)
 
     try:
         db.commit()

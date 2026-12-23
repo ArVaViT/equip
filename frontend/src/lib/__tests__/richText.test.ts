@@ -49,4 +49,8 @@ describe("isBlankBrief", () => {
     expect(isBlankBrief("<p>x</p>")).toBe(false)
     expect(isBlankBrief("x")).toBe(false)
   })
+
+  it("a brief that is only a recording is a brief", () => {
+    expect(isBlankBrief('<p></p><audio controls src="https://x.test/a.mp3"></audio>')).toBe(false)
+  })
 })

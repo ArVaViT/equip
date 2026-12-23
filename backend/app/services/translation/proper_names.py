@@ -535,6 +535,30 @@ _DIVINE_GENITIVE: Final[dict[str, tuple[str, ...]]] = {
     "ru": ("бож", "бог", "господ", "дух", "свят", "всевышн", "христ"),
     "uk": ("бож", "бог", "господ", "дух", "свят", "всевишн", "христ"),
 }
+#: The forms those stems also reach that cannot belong to «Сила», a
+#: feminine noun wanting a genitive: «Павла и Силу Дух не пустил» is the
+#: man and then the Spirit, «раб Божий Сила» is a servant called Silas.
+#: Read as the title, they hid Silas answered with Barnabas (2026-12-22).
+_NOT_OF_THE_TITLE: Final[dict[str, frozenset[str]]] = {
+    "ru": frozenset(
+        {
+            *("дух", "духу", "духом", "духе"),
+            *("бог", "богу", "богом", "боге"),
+            *("господь", "господу", "господом", "господе"),
+            *("христос", "христу", "христом", "христе"),
+            *("божий", "всевышний", "всевышнему", "всевышним"),
+        }
+    ),
+    "uk": frozenset(
+        {
+            *("дух", "духу", "духові", "духом", "дусі"),
+            *("бог", "богу", "богові", "богом", "бозі"),
+            *("господь", "господу", "господові", "господом", "господі"),
+            *("христос", "христу", "христові", "христом", "христі"),
+            *("божий", "господній", "всевишній", "всевишньому", "всевишнім"),
+        }
+    ),
+}
 
 
 def _verify_every_name_is_written_in_every_language(locales: tuple[str, ...]) -> None:
@@ -784,19 +808,33 @@ def _tokens(text: str, locale: str) -> list[_Token]:
                 folded not in _A_NAME_EVEN_OPENING_A_SENTENCE.get(locale, frozenset())
                 and _opens_a_sentence(prose, match.start())
             )
-            or (
-                index + 1 < len(matches)
-                and _adjacent(prose, match, matches[index + 1])
-                and matches[index + 1].group(0).casefold().startswith(_DIVINE_GENITIVE.get(locale, ()))
-            )
-            or (
-                index > 0
-                and _adjacent(prose, matches[index - 1], match)
-                and matches[index - 1].group(0).casefold().startswith(_DIVINE_ADJECTIVE.get(locale, ()))
-            )
+            or _in_a_divine_title(prose, matches, index, locale)
         )
         found.append(_Token(word, skeleton, match.start(), locale, settled, ordinary_here))
     return found
+
+
+def _in_a_divine_title(prose: str, matches: list[re.Match[str]], index: int, locale: str) -> bool:
+    """«Сила Божия», «Божия Сила», «Сила Святого Духа»."""
+
+    def beside(first: int, second: int) -> bool:
+        return first >= 0 and second < len(matches) and _adjacent(prose, matches[first], matches[second])
+
+    def word(at: int) -> str:
+        return matches[at].group(0).casefold()
+
+    foreign = _NOT_OF_THE_TITLE.get(locale, frozenset())
+    if beside(index, index + 1) and word(index + 1).startswith(_DIVINE_GENITIVE.get(locale, ())):
+        # «Святой» alone does not say: «Сила Святой Троицы» is the title,
+        # «Силу Святой Дух не пустил» is not. The noun after it does.
+        noun = index + 2 if word(index + 1).startswith("свят") and beside(index + 1, index + 2) else index + 1
+        if word(noun) not in foreign:
+            return True
+    return (
+        beside(index - 1, index)
+        and word(index - 1).startswith(_DIVINE_ADJECTIVE.get(locale, ()))
+        and word(index - 1) not in foreign
+    )
 
 
 def _adjacent(prose: str, before: re.Match[str], after: re.Match[str]) -> bool:

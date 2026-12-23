@@ -33,6 +33,7 @@ its answer differs by store:
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -48,7 +49,15 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from datetime import datetime
 
+    from sqlalchemy import ColumnElement
     from sqlalchemy.orm import Session
+
+    from app.services.translation.executor import TranslationTask
+
+#: ``(entity_type, entity_id, field)``.
+FieldKey = tuple[str, str, str]
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +150,53 @@ class VersionStore(Protocol):
         withholds is the attempt. See ``record_mt_failure``.
         """
         ...
+
+    def authored(self, db: Session, tasks: Iterable[TranslationTask]) -> set[FieldKey]:
+        """Which of these tasks' fields hold a text written by a person."""
+        ...
+
+    def discard_withdrawn(self, db: Session, tasks: list[TranslationTask], *, authored_before: set[FieldKey]) -> None:
+        """Drop the machine's rows of every field whose author's text was
+        there when the run began and is gone now.
+
+        Called right before the run's commit. The run read those texts
+        minutes ago; one the author has deleted since would otherwise come
+        back in every other language, with no source beside it and so
+        nothing that would ever remove it.
+        """
+        ...
+
+
+def _authored(
+    db: Session,
+    model: type[ContentVersion] | type[StagedContentVersion],
+    tasks: Iterable[TranslationTask],
+    *active: ColumnElement[bool],
+) -> set[FieldKey]:
+    wanted = list(dict.fromkeys((t.entity_type, t.entity_id, t.field) for t in tasks))
+    found: set[FieldKey] = set()
+    chunk = 500
+    for start in range(0, len(wanted), chunk):
+        rows = db.query(model.entity_type, model.entity_id, model.field).filter(
+            tuple_(model.entity_type, model.entity_id, model.field).in_(wanted[start : start + chunk]),
+            model.origin == "human",
+            *active,
+        )
+        found.update((entity_type, entity_id, field) for entity_type, entity_id, field in rows)
+    return found
+
+
+def _discard_mt(
+    db: Session, model: type[ContentVersion] | type[StagedContentVersion], withdrawn: set[FieldKey]
+) -> None:
+    for entity_type, entity_id, field in withdrawn:
+        db.query(model).filter(
+            model.entity_type == entity_type,
+            model.entity_id == entity_id,
+            model.field == field,
+            model.origin == "mt",
+        ).delete(synchronize_session=False)
+        logger.info("translation run: %s:%s field=%s was deleted meanwhile", entity_type, entity_id, field)
 
 
 def _live_active(
@@ -340,6 +396,12 @@ class LiveStore:
                 source_locale=source_locale,
             ),
         )
+
+    def authored(self, db: Session, tasks: Iterable[TranslationTask]) -> set[FieldKey]:
+        return _authored(db, ContentVersion, tasks, ContentVersion.superseded_by.is_(None))
+
+    def discard_withdrawn(self, db: Session, tasks: list[TranslationTask], *, authored_before: set[FieldKey]) -> None:
+        _discard_mt(db, ContentVersion, authored_before - self.authored(db, tasks))
 
 
 class StagedStore:
@@ -659,6 +721,12 @@ class StagedStore:
             source_hash=source_hash,
             attempts=attempts,
         )
+
+    def authored(self, db: Session, tasks: Iterable[TranslationTask]) -> set[FieldKey]:
+        return _authored(db, StagedContentVersion, tasks)
+
+    def discard_withdrawn(self, db: Session, tasks: list[TranslationTask], *, authored_before: set[FieldKey]) -> None:
+        _discard_mt(db, StagedContentVersion, authored_before - self.authored(db, tasks))
 
 
 def _staged_row(
