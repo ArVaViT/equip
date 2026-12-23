@@ -47,7 +47,7 @@ from app.services.translation.version import TRANSLATOR_VERSION
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from sqlalchemy.orm import Session
+    from sqlalchemy.orm import Query, Session
 
 logger = logging.getLogger(__name__)
 
@@ -335,6 +335,10 @@ def record_mt_version(
         # sweep would pick it up on every cycle and pay for the same
         # answer again.
         existing.translator_version = version
+        # Written now, like every other path here. Left for the commit, a
+        # field deleted meanwhile made it an UPDATE of no rows, and the
+        # error took the whole run's translations with it.
+        db.flush()
         return existing
 
     # A rejected answer must not take a good translation off the page.
@@ -569,6 +573,19 @@ def record_mt_failure(
     return new_row
 
 
+def _lock_then_delete(rows: Query[ContentVersion]) -> int:
+    """Delete ``rows``, and what a translation run was adding to them.
+
+    Locked first, deleted in a second statement. A run that has
+    superseded one of these rows and not committed yet makes us wait
+    here; a DELETE that waited would not see the rows the run inserted,
+    and they would outlive the text (``VersionStore.discard_withdrawn``
+    is the other half: a run that commits after us).
+    """
+    rows.with_entities(ContentVersion.id).with_for_update().all()
+    return rows.delete(synchronize_session=False)
+
+
 def delete_entity_cv_rows(
     db: Session,
     *,
@@ -592,10 +609,8 @@ def delete_entity_cv_rows(
     courses + modules + chapters.
     """
     eid_str = str(entity_id)
-    deleted = (
-        db.query(ContentVersion)
-        .filter(ContentVersion.entity_type == entity_type, ContentVersion.entity_id == eid_str)
-        .delete(synchronize_session=False)
+    deleted = _lock_then_delete(
+        db.query(ContentVersion).filter(ContentVersion.entity_type == entity_type, ContentVersion.entity_id == eid_str)
     )
     # An unreleased edit to a deleted entity is text nobody can ever
     # see, promote, or find. Cleared here rather than at the five call
@@ -627,18 +642,13 @@ def delete_entity_field_cv_rows(
     from app.services.staged_edits import clear_staged_field
 
     eid_str = str(entity_id)
-    rows = db.query(ContentVersion).filter(
-        ContentVersion.entity_type == entity_type,
-        ContentVersion.entity_id == eid_str,
-        ContentVersion.field == field,
+    deleted = _lock_then_delete(
+        db.query(ContentVersion).filter(
+            ContentVersion.entity_type == entity_type,
+            ContentVersion.entity_id == eid_str,
+            ContentVersion.field == field,
+        )
     )
-    # Locked first, deleted in a second statement. A translation run that
-    # has superseded one of these rows and not committed yet makes us wait
-    # here; a DELETE that waited would not see the rows the run inserted,
-    # and they would outlive the text (``VersionStore.discard_withdrawn``
-    # is the other half: a run that commits after us).
-    rows.with_entities(ContentVersion.id).with_for_update().all()
-    deleted = rows.delete(synchronize_session=False)
     clear_staged_field(db, entity_type=entity_type, entity_id=eid_str, field=field)
     return deleted
 
@@ -657,10 +667,10 @@ def delete_entities_cv_rows(
     if not entity_ids:
         return 0
     id_strs = [str(eid) for eid in entity_ids]
-    deleted = (
-        db.query(ContentVersion)
-        .filter(ContentVersion.entity_type == entity_type, ContentVersion.entity_id.in_(id_strs))
-        .delete(synchronize_session=False)
+    deleted = _lock_then_delete(
+        db.query(ContentVersion).filter(
+            ContentVersion.entity_type == entity_type, ContentVersion.entity_id.in_(id_strs)
+        )
     )
     _delete_staged_rows(db, entity_type=entity_type, entity_ids=id_strs)
     return deleted

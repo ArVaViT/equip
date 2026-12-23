@@ -70,6 +70,10 @@ class TranslationFieldSpec:
     per-field language detector (see ``reconcile_entity``) so an
     entity whose title is in one language and description in another
     gets each field translated in the correct direction.
+
+    ``authored`` says ``text`` was read from a person's stored row, so
+    that row missing at the end of the run means the author deleted it
+    (see ``VersionStore.discard_withdrawn``).
     """
 
     field: TranslationField
@@ -77,6 +81,7 @@ class TranslationFieldSpec:
     # See ``TranslationRequest.content_kind`` — chooses prompt nuances.
     content_kind: ContentKind = "plain"
     source_locale: LocaleCode | None = None
+    authored: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +184,6 @@ def translate_entity_fields(
         target_locales=target_locales,
         context=context,
     )
-    authored_before = active_store.authored(db, tasks)
     result = execute_plan(
         db,
         tasks,
@@ -187,7 +191,7 @@ def translate_entity_fields(
         store=active_store,
         budget=budget,
     )
-    active_store.discard_withdrawn(db, tasks, authored_before=authored_before)
+    active_store.discard_withdrawn(db, tasks)
 
     try:
         db.commit()
@@ -258,6 +262,7 @@ def build_tasks(
                 content_kind=spec.content_kind,
                 source_hash=source_hash,
                 context=context,
+                authored=spec.authored,
             )
             for target in field_targets
         )

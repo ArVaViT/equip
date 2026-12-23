@@ -140,7 +140,6 @@ def translate_course_content(
         return OrchestratorReport()
 
     active_store = store or LIVE_STORE
-    authored_before = active_store.authored(db, tasks)
     result = execute_plan(
         db,
         tasks,
@@ -148,7 +147,7 @@ def translate_course_content(
         store=active_store,
         budget=active_budget,
     )
-    active_store.discard_withdrawn(db, tasks, authored_before=authored_before)
+    active_store.discard_withdrawn(db, tasks)
     db.commit()
 
     logger.info(

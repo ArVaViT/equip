@@ -513,7 +513,7 @@ _GENITIVE_PLURAL_OF_A_PLACE: Final[dict[str, dict[str, str]]] = {
 # «Тиран» reaches the same row there too.
 _ALSO_AN_ORDINARY_WORD: Final[dict[str, frozenset[str]]] = {
     "ru": frozenset({"сила", "силы", "силе", "силу", "силой", "тиран", "тирана", "тирану", "тираном"}),
-    "uk": frozenset({"сила", "сили", "силу", "силою", "тиран", "тирана", "тирану", "тираном"}),
+    "uk": frozenset({"сила", "сили", "силі", "силу", "силою", "тиран", "тирана", "тирану", "тираном"}),
 }
 # The nominative is the exception to the sentence-opening rule. In Acts
 # Silas opens sentences as the subject — «Сила же и Тимофей» (18:5),
@@ -539,6 +539,9 @@ _DIVINE_GENITIVE: Final[dict[str, tuple[str, ...]]] = {
 #: feminine noun wanting a genitive: «Павла и Силу Дух не пустил» is the
 #: man and then the Spirit, «раб Божий Сила» is a servant called Silas.
 #: Read as the title, they hid Silas answered with Barnabas (2026-12-22).
+#: After «Сила» they settle it only where he is joined to another person,
+#: «Павла и Силу»: alone, «Дал нам Силу Бог» is *power* with the subject
+#: behind it. «духу» is not in the Ukrainian set — it is a genitive there.
 _NOT_OF_THE_TITLE: Final[dict[str, frozenset[str]]] = {
     "ru": frozenset(
         {
@@ -551,13 +554,18 @@ _NOT_OF_THE_TITLE: Final[dict[str, frozenset[str]]] = {
     ),
     "uk": frozenset(
         {
-            *("дух", "духу", "духові", "духом", "дусі"),
+            *("дух", "духові", "духом", "дусі"),
             *("бог", "богу", "богові", "богом", "бозі"),
             *("господь", "господу", "господові", "господом", "господі"),
             *("христос", "христу", "христові", "христом", "христі"),
             *("божий", "господній", "всевишній", "всевишньому", "всевишнім"),
         }
     ),
+}
+#: What joins two people: «Павла и Силу».
+_AND: Final[dict[str, frozenset[str]]] = {
+    "ru": frozenset({"и"}),
+    "uk": frozenset({"і", "й", "та"}),
 }
 
 
@@ -828,7 +836,9 @@ def _in_a_divine_title(prose: str, matches: list[re.Match[str]], index: int, loc
         # «Святой» alone does not say: «Сила Святой Троицы» is the title,
         # «Силу Святой Дух не пустил» is not. The noun after it does.
         noun = index + 2 if word(index + 1).startswith("свят") and beside(index + 1, index + 2) else index + 1
-        if word(noun) not in foreign:
+        joined = beside(index - 1, index) and beside(index - 2, index - 1) and word(index - 1) in _AND.get(locale, ())
+        man_before = joined and _is_capitalised(matches[index - 2]) and _skeleton(word(index - 2)) in _EXACT[locale]
+        if word(noun) not in foreign or not man_before:
             return True
     return (
         beside(index - 1, index)

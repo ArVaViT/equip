@@ -151,7 +151,11 @@ export default function RichTextEditor({
         ],
     content,
     editable,
-    onUpdate: ({ editor: e }) => {
+    onUpdate: ({ editor: e, transaction }) => {
+      // Not an edit: the first focus or click makes StarterKit add an empty
+      // paragraph after a closing list, table or image, and that alone would
+      // save the text as changed and send it to be translated again.
+      if (!transaction.docChanged) return;
       onChange(e.getHTML());
     },
     editorProps: basic
@@ -192,15 +196,17 @@ export default function RichTextEditor({
 
   // TipTap mutates the editor in place; reading
   // ``editor.storage.characterCount.characters()`` only refreshes on a
-  // React re-render. Subscribing to the ``update`` event and bumping
-  // ``tick`` is the cheapest way to drive that re-render.
+  // React re-render, and so do the toolbar's ``isActive`` buttons.
+  // Subscribing to ``transaction`` (an edit or a cursor move; ``update``
+  // is an edit only) and bumping ``tick`` is the cheapest way to drive
+  // that re-render.
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!editor) return;
     const handler = () => setTick((v) => v + 1);
-    editor.on("update", handler);
+    editor.on("transaction", handler);
     return () => {
-      editor.off("update", handler);
+      editor.off("transaction", handler);
     };
   }, [editor]);
 

@@ -13,18 +13,26 @@ from __future__ import annotations
 
 import threading
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from pydantic import SecretStr
+from sqlalchemy.orm import Query
 
 from app.models.content_version import ContentVersion
 from app.models.course import Course, CourseStatus
 from app.models.staged_content_version import StagedContentVersion
 from app.models.user import User
 from app.services.content_versions.dual_write import remove_cleared_optional_fields
-from app.services.content_versions.write import record_human_version
+from app.services.content_versions.write import (
+    delete_entities_cv_rows,
+    delete_entity_cv_rows,
+    delete_entity_field_cv_rows,
+    record_human_version,
+)
+from app.services.course_service._courses import permanently_delete_course
 from app.services.staged_edits import stage_human_edit
+from app.services.translation import course_pipeline
 from app.services.translation.course_pipeline import translate_course_content
 from app.services.translation.protocol import TranslationError, TranslationResult
 from app.services.translation.service import reset_translation_provider_cache
@@ -153,3 +161,97 @@ def test_a_description_rewritten_during_the_run_is_kept(db: Session, course: Cou
     translate_course_content(db, course, provider=_Provider(rewrite))
 
     assert _locales(db, ContentVersion, course, "description") == {"ru", "en", "de", "uk"}
+
+
+def test_nor_when_it_was_deleted_as_the_run_was_planned(db: Session, course: Course, monkeypatch: pytest.MonkeyPatch):
+    plan = course_pipeline.plan_course_tasks
+
+    def plan_then_clear(db: Session, course: Course):
+        tasks = plan(db, course)
+        _clear(db, course)
+        return tasks
+
+    monkeypatch.setattr(course_pipeline, "plan_course_tasks", plan_then_clear)
+    translate_course_content(db, course, provider=_Provider(lambda: None))
+
+    assert _locales(db, ContentVersion, course, "description") == set()
+
+
+def test_nor_as_a_held_edit_deleted_while_another_was_translated(db: Session, course: Course):
+    """Held edits are read together and translated one after another."""
+    for field, text in (("description", ABOUT + " Новое."), ("title", "Послание к Римлянам, заново")):
+        stage_human_edit(
+            db,
+            entity_type="course",
+            entity_id=course.id,
+            course_id=course.id,
+            field=field,
+            locale="ru",
+            text=text,
+        )
+    db.commit()
+
+    def clear_title() -> None:
+        delete_entity_field_cv_rows(db, entity_type="course", entity_id=course.id, field="title")
+
+    translate_staged_edits(db, course, provider=_Provider(clear_title))
+
+    assert _locales(db, StagedContentVersion, course, "description") == {"ru", "en", "de", "uk"}
+    assert _locales(db, StagedContentVersion, course, "title") == set()
+
+
+def test_a_run_that_repeats_the_old_words_survives_the_deletion(
+    db: Session, course: Course, monkeypatch: pytest.MonkeyPatch
+):
+    """The same answer only refreshes the row's stamp. Left unwritten until
+    the commit, that was an UPDATE of a row already deleted, and the error
+    lost every translation of the run."""
+    translate_course_content(db, course, provider=_Provider(lambda: None))
+    db.query(ContentVersion).filter(ContentVersion.origin == "mt").update({ContentVersion.translator_version: 0})
+    db.commit()
+
+    run = course_pipeline.execute_plan
+
+    def run_then_clear(*args, **kwargs):
+        result = run(*args, **kwargs)
+        _clear(db, course)
+        return result
+
+    monkeypatch.setattr(course_pipeline, "execute_plan", run_then_clear)
+    translate_course_content(db, course, provider=_Provider(lambda: None))
+
+    assert _locales(db, ContentVersion, course, "description") == set()
+    assert _locales(db, ContentVersion, course, "title") == {"ru", "en", "de", "uk"}
+
+
+@pytest.mark.parametrize("path", ["field", "entity", "entities", "course"])
+def test_every_deletion_waits_for_a_run_before_it_deletes(
+    db: Session, course: Course, monkeypatch: pytest.MonkeyPatch, path: str
+):
+    """A DELETE that waited for a run does not see the rows the run added.
+    SQLite has no row locks, so what is checked is that they are asked for
+    (on Postgres the race itself was run by hand, 2026-12-22)."""
+    steps: list[str] = []
+    lock, delete = Query.with_for_update, Query.delete
+
+    def spy(step: str, real: Callable[..., Any]) -> Callable[..., Any]:
+        def call(self: Query, *args: Any, **kwargs: Any) -> Any:
+            if self.column_descriptions[0]["entity"] is ContentVersion:
+                steps.append(step)
+            return real(self, *args, **kwargs)
+
+        return call
+
+    monkeypatch.setattr(Query, "with_for_update", spy("lock", lock))
+    monkeypatch.setattr(Query, "delete", spy("delete", delete))
+
+    if path == "field":
+        delete_entity_field_cv_rows(db, entity_type="course", entity_id=course.id, field="description")
+    elif path == "entity":
+        delete_entity_cv_rows(db, entity_type="course", entity_id=course.id)
+    elif path == "entities":
+        delete_entities_cv_rows(db, entity_type="course", entity_ids=[course.id])
+    else:
+        permanently_delete_course(db, course)
+
+    assert steps == ["lock", "delete"]

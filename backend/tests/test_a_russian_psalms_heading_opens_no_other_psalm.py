@@ -36,6 +36,39 @@ def test_the_card_asks_the_edition_for_nothing(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.parametrize(
+    ("written", "locale", "reference"),
+    [
+        ((3, 1, 9), "ru", (3, 1, 8)),
+        ((50, 1, 21), "ru", (51, 1, 19)),
+        ((50, 1, 3), "ru", (51, 1)),
+        ((51, 1, 21), "de", (51, 1, 19)),
+        ((3, 1, 9), "de", (3, 1, 8)),
+    ],
+)
+def test_a_range_that_starts_on_the_heading_is_the_psalm(
+    written: tuple[int, ...], locale: str, reference: tuple[int, ...]
+) -> None:
+    """«Пс. 3:1-9» is the whole psalm: only the heading has no counterpart."""
+    assert as_reference_numbering(BibleRef("psalms", *written), locale) == (BibleRef("psalms", *reference),)
+
+
+@pytest.mark.parametrize(
+    ("ru", "de"),
+    [
+        ((50, 1), (51, 1)),
+        ((50, 1, 2), (51, 1, 2)),
+        ((50, 1, 21), (51, 1, 21)),
+        ((50, 1, 3), (51, 1, 3)),
+        ((3, 1), (3, 1)),
+    ],
+)
+def test_two_editions_that_number_the_heading_agree_on_it(ru: tuple[int, ...], de: tuple[int, ...]) -> None:
+    russian, german = BibleRef("psalms", *ru), BibleRef("psalms", *de)
+    assert renumber_between(russian, source_locale="ru", target_locale="de") == (german,)
+    assert renumber_between(german, source_locale="de", target_locale="ru") == (russian,)
+
+
+@pytest.mark.parametrize(
     ("written", "reference"),
     [
         ((50, 3), (51, 1)),

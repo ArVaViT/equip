@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from app.models.certificate import Certificate
 from app.models.course import Chapter, Course, Module
 from app.services.content_versions import (
-    delete_entity_cv_rows,
+    delete_entities_cv_rows,
     dual_write_entity_content,
     fetch_cv_entity_texts_with_fallback,
     remove_cleared_optional_fields,
@@ -250,7 +250,6 @@ def permanently_delete_course(db: Session, course: Course) -> None:
     from app.models.announcement import Announcement
     from app.models.assignment import Assignment
     from app.models.chapter_block import ChapterBlock
-    from app.models.content_version import ContentVersion
     from app.models.course_event import CourseEvent
     from app.models.quiz import Quiz, QuizOption, QuizQuestion
 
@@ -308,12 +307,7 @@ def permanently_delete_course(db: Session, course: Course) -> None:
     event_ids = [str(eid) for eid in events]
 
     def _sweep(entity_type: str, ids: list[str]) -> None:
-        if not ids:
-            return
-        db.query(ContentVersion).filter(
-            ContentVersion.entity_type == entity_type,
-            ContentVersion.entity_id.in_(ids),
-        ).delete(synchronize_session=False)
+        delete_entities_cv_rows(db, entity_type=entity_type, entity_ids=ids)
 
     _sweep("course", [course.id])
     _sweep("module", module_ids)
@@ -325,9 +319,6 @@ def permanently_delete_course(db: Session, course: Course) -> None:
     _sweep("assignment", assignment_ids)
     _sweep("announcement", announcement_ids)
     _sweep("course_event", event_ids)
-    # Silence the unused-import warning when the explicit helper isn't
-    # invoked above — the bulk _sweep path is the actual hot path.
-    _ = delete_entity_cv_rows
 
     db.delete(course)
     db.commit()

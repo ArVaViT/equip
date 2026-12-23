@@ -418,6 +418,21 @@ def test_silas_beside_the_spirit_is_not_the_power_of_the_spirit(
 
 
 @pytest.mark.parametrize(
+    ("source", "translation", "source_locale"),
+    [
+        ("Он сказал: Дал нам Силу Бог.", "Peter said: God gave us power.", "ru"),
+        # «духу» is a Ukrainian genitive too, «силі» a case of *power*.
+        ("Він прийняв Силу Духу.", "Paul received the power of the Spirit.", "uk"),
+        ("Він служив у Силі Духа.", "Peter served in the power of the Spirit.", "uk"),
+    ],
+)
+def test_power_beside_the_spirit_is_not_silas(source: str, translation: str, source_locale: str) -> None:
+    """With no one joined to him, «Силу Бог» is *power* and its giver, and
+    the name the translation writes for a pronoun did not replace anybody."""
+    assert substituted_names(source, translation, source_locale=source_locale, target_locale="en") == []  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
     ("text", "locale"),
     [
         ("В нём Сила Божья и Сила Божьего слова", "ru"),

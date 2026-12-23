@@ -151,29 +151,29 @@ class VersionStore(Protocol):
         """
         ...
 
-    def authored(self, db: Session, tasks: Iterable[TranslationTask]) -> set[FieldKey]:
-        """Which of these tasks' fields hold a text written by a person."""
-        ...
-
-    def discard_withdrawn(self, db: Session, tasks: list[TranslationTask], *, authored_before: set[FieldKey]) -> None:
+    def discard_withdrawn(self, db: Session, tasks: list[TranslationTask]) -> None:
         """Drop the machine's rows of every field whose author's text was
-        there when the run began and is gone now.
+        there when it was read and is gone now.
 
         Called right before the run's commit. The run read those texts
         minutes ago; one the author has deleted since would otherwise come
         back in every other language, with no source beside it and so
-        nothing that would ever remove it.
+        nothing that would ever remove it. What was there is what the
+        tasks say (``authored``), not a second look at the start of the
+        run: a held edit waits its turn behind others, and one deleted
+        while it waited was already gone by then.
         """
         ...
 
 
-def _authored(
+def _withdrawn(
     db: Session,
     model: type[ContentVersion] | type[StagedContentVersion],
     tasks: Iterable[TranslationTask],
     *active: ColumnElement[bool],
 ) -> set[FieldKey]:
-    wanted = list(dict.fromkeys((t.entity_type, t.entity_id, t.field) for t in tasks))
+    """The fields read from a person's row that have no such row now."""
+    wanted: list[FieldKey] = list(dict.fromkeys((t.entity_type, t.entity_id, t.field) for t in tasks if t.authored))
     found: set[FieldKey] = set()
     chunk = 500
     for start in range(0, len(wanted), chunk):
@@ -183,7 +183,7 @@ def _authored(
             *active,
         )
         found.update((entity_type, entity_id, field) for entity_type, entity_id, field in rows)
-    return found
+    return set(wanted) - found
 
 
 def _discard_mt(
@@ -397,11 +397,8 @@ class LiveStore:
             ),
         )
 
-    def authored(self, db: Session, tasks: Iterable[TranslationTask]) -> set[FieldKey]:
-        return _authored(db, ContentVersion, tasks, ContentVersion.superseded_by.is_(None))
-
-    def discard_withdrawn(self, db: Session, tasks: list[TranslationTask], *, authored_before: set[FieldKey]) -> None:
-        _discard_mt(db, ContentVersion, authored_before - self.authored(db, tasks))
+    def discard_withdrawn(self, db: Session, tasks: list[TranslationTask]) -> None:
+        _discard_mt(db, ContentVersion, _withdrawn(db, ContentVersion, tasks, ContentVersion.superseded_by.is_(None)))
 
 
 class StagedStore:
@@ -722,11 +719,8 @@ class StagedStore:
             attempts=attempts,
         )
 
-    def authored(self, db: Session, tasks: Iterable[TranslationTask]) -> set[FieldKey]:
-        return _authored(db, StagedContentVersion, tasks)
-
-    def discard_withdrawn(self, db: Session, tasks: list[TranslationTask], *, authored_before: set[FieldKey]) -> None:
-        _discard_mt(db, StagedContentVersion, authored_before - self.authored(db, tasks))
+    def discard_withdrawn(self, db: Session, tasks: list[TranslationTask]) -> None:
+        _discard_mt(db, StagedContentVersion, _withdrawn(db, StagedContentVersion, tasks))
 
 
 def _staged_row(
