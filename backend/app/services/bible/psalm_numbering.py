@@ -205,8 +205,25 @@ def _inverse_table() -> dict[str, tuple[tuple[int, int], ...]]:
 
 
 def _hebrew_candidates(chapter: int, verse: int) -> tuple[tuple[int, int], ...]:
-    """Where a Septuagint ``chapter:verse`` lands in Hebrew numbering."""
-    return _inverse_table().get(f"{chapter}.{verse}", ((chapter, verse),))
+    """Where a Septuagint ``chapter:verse`` lands in Hebrew numbering.
+
+    Empty for a verse that is only a psalm's heading: «Пс. 50:1» is "To
+    the choirmaster", which Hebrew numbering does not count. A psalm the
+    table does not hold at all is one where the two systems agree.
+    """
+    answers = _inverse_table().get(f"{chapter}.{verse}")
+    if answers is not None:
+        return answers
+    return () if verse < _first_verse_after_heading().get(chapter, 0) else ((chapter, verse),)
+
+
+@lru_cache(maxsize=1)
+def _first_verse_after_heading() -> dict[int, int]:
+    """For each Septuagint psalm in the table, its first verse Hebrew numbering counts."""
+    first: dict[int, int] = {}
+    for chapter, verse in _table().values():
+        first[chapter] = min(verse, first.get(chapter, verse))
+    return first
 
 
 def remap_psalm(ref: BibleRef, locale: LocaleCode | str) -> BibleRef | None:
@@ -320,7 +337,8 @@ def _as_reference_numbering(ref: BibleRef, locale: LocaleCode | str) -> tuple[Bi
 
     Empty where the edition's number names something the reference
     system does not number at all — a psalm's heading, which is verse 1
-    in a Masoretic edition and no verse anywhere in an English one.
+    in a Masoretic or a Synodal edition and no verse anywhere in an
+    English one.
     """
     system = _numbering_system(locale)
     if system == "reference":

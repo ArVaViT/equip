@@ -111,7 +111,7 @@ def _verse(written: BibleRef, locale: str) -> tuple[str | None, str]:
     Боже мой!», and a German «Ps 22,2» with the verse after it. Where one
     number names two reference verses (Septuagint 12:6) both land on the
     same verse of this edition, so the first is as good as any; where it
-    names none — a German heading — there is no verse to show."""
+    names none — a German or a Russian heading — there is no verse to show."""
     candidates = as_reference_numbering(written, locale)
     if not candidates:
         return None, ""
