@@ -96,6 +96,7 @@ def translate_staged_edits(
                     text=text,
                     content_kind=_content_kind_of(entity_type, field, text),
                     source_locale=locale,
+                    authored=True,
                 )
             ],
             provider=provider,

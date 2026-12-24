@@ -42,15 +42,32 @@ interface RichTextEditorProps {
    *  images, video, audio, tables, callouts, code or math, and no drag
    *  handle. An assignment's brief is written in it: the same editor and
    *  the same HTML as a lesson, so it is stored, sanitized, translated and
-   *  rendered the same way. */
+   *  rendered the same way. A text that already holds one of those opens in
+   *  the full editor instead: see ``NEEDS_FULL_EDITOR``. */
   variant?: "full" | "basic";
   /** The id of the element that names the editable area — a
    *  ``contenteditable`` is not labelable, so ``<label htmlFor>`` cannot. */
   labelledBy?: string;
 }
 
+/** What only the full editor has a node for. TipTap drops an element it has
+ *  no node for as it opens the text, so an old brief opened in ``basic``
+ *  lost its images and tables on the first edit. */
+const NEEDS_FULL_EDITOR =
+  "img, table, iframe, audio, pre, [data-callout], [data-type='inlineMath']";
+
+function needsFullEditor(html: string): boolean {
+  return new DOMParser().parseFromString(html, "text/html").querySelector(NEEDS_FULL_EDITOR) !== null;
+}
+
+/** The editor has two heading levels, and any other became a plain
+ *  paragraph on open. The nearest level keeps it a heading. */
+function withEditorHeadings(html: string): string {
+  return html.replace(/(<\/?)h1\b/gi, "$1h2").replace(/(<\/?)h[4-6]\b/gi, "$1h3");
+}
+
 export default function RichTextEditor({
-  content,
+  content: storedContent,
   onChange,
   placeholder = "Start writing…",
   editable = true,
@@ -58,7 +75,9 @@ export default function RichTextEditor({
   variant = "full",
   labelledBy,
 }: RichTextEditorProps) {
-  const basic = variant === "basic";
+  const content = withEditorHeadings(storedContent);
+  // Decided once, as the editor's extensions are.
+  const [basic] = useState(() => variant === "basic" && !needsFullEditor(content));
   const { t } = useTranslation();
   const imageUpload = useImageUpload();
 
@@ -132,7 +151,11 @@ export default function RichTextEditor({
         ],
     content,
     editable,
-    onUpdate: ({ editor: e }) => {
+    onUpdate: ({ editor: e, transaction }) => {
+      // Not an edit: the first focus or click makes StarterKit add an empty
+      // paragraph after a closing list, table or image, and that alone would
+      // save the text as changed and send it to be translated again.
+      if (!transaction.docChanged) return;
       onChange(e.getHTML());
     },
     editorProps: basic
@@ -173,15 +196,17 @@ export default function RichTextEditor({
 
   // TipTap mutates the editor in place; reading
   // ``editor.storage.characterCount.characters()`` only refreshes on a
-  // React re-render. Subscribing to the ``update`` event and bumping
-  // ``tick`` is the cheapest way to drive that re-render.
+  // React re-render, and so do the toolbar's ``isActive`` buttons.
+  // Subscribing to ``transaction`` (an edit or a cursor move; ``update``
+  // is an edit only) and bumping ``tick`` is the cheapest way to drive
+  // that re-render.
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!editor) return;
     const handler = () => setTick((v) => v + 1);
-    editor.on("update", handler);
+    editor.on("transaction", handler);
     return () => {
-      editor.off("update", handler);
+      editor.off("transaction", handler);
     };
   }, [editor]);
 
@@ -199,7 +224,7 @@ export default function RichTextEditor({
       {editable && (
         <EditorToolbar
           editor={editor}
-          variant={variant}
+          variant={basic ? "basic" : "full"}
           uploading={imageUpload.uploading}
           onAddImage={addImage}
           onAddYoutube={addYoutube}

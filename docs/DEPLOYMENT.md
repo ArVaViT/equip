@@ -31,9 +31,9 @@ the Vercel project pages -- not in this repo.
   (every module byte-compiles) and a smoke import of `app.main:app`
 - `mypy --config-file mypy.ini`
 - `pytest tests/` against in-memory SQLite (4,700+ tests)
-- `pip-audit --requirement requirements.txt --strict` -- no ignores
-  today; `--ignore-vuln` would be added in the workflow if one were ever
-  needed
+- `pip-audit --requirement requirements.txt --strict` -- one temporary
+  ignore, CVE-2026-137940 (Pillow, no fixed release yet; ImageMath is
+  never called). Remove it when a fixed Pillow is out
 - Postgres jobs: `schema-smoke-postgres` materializes the SQLAlchemy
   models against a real Postgres service container (catches
   SQLite-only behaviour before it lands on the linked Supabase project),

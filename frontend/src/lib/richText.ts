@@ -56,5 +56,5 @@ export function briefAsHtml(text: string): string {
 export function isBlankBrief(text: string): boolean {
   if (!isRichText(text)) return text.trim() === ""
   const parsed = new DOMParser().parseFromString(text, "text/html")
-  return (parsed.body.textContent ?? "").trim() === "" && !parsed.body.querySelector("img, iframe, hr")
+  return (parsed.body.textContent ?? "").trim() === "" && !parsed.body.querySelector("img, iframe, audio, hr")
 }

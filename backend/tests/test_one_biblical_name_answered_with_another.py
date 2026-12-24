@@ -394,6 +394,59 @@ def test_silas_answered_with_another_man_is_still_caught() -> None:
 
 
 @pytest.mark.parametrize(
+    ("source", "translation", "source_locale"),
+    [
+        ("Павла и Силу Дух не пустил в Асию.", "The Spirit did not let Paul and Barnabas into Asia.", "ru"),
+        ("Павла и Силу Дух Святой не пустил.", "The Holy Spirit did not let Paul and Barnabas.", "ru"),
+        ("Павла и Силу Святой Дух не пустил.", "The Holy Spirit did not let Paul and Barnabas.", "ru"),
+        ("Из темницы Павла и Силу Бог вывел.", "God led Paul and Barnabas out of prison.", "ru"),
+        ("Из темницы Павла и Силу Господь вывел.", "The Lord led Paul and Barnabas out of prison.", "ru"),
+        ("Пришёл раб Божий Сила.", "Barnabas, a servant of God, came.", "ru"),
+        ("Павла і Силу Дух не пустив до Азії.", "The Spirit did not let Paul and Barnabas into Asia.", "uk"),
+        ("Павла і Силу Святий Дух не пустив.", "The Holy Spirit did not let Paul and Barnabas.", "uk"),
+    ],
+)
+def test_silas_beside_the_spirit_is_not_the_power_of_the_spirit(
+    source: str, translation: str, source_locale: str
+) -> None:
+    """The title is a genitive, «Сила Духа». «Дух» after «Силу» is the
+    next word of the sentence, and the man before it was read as *power*
+    and never missed."""
+    found = substituted_names(source, translation, source_locale=source_locale, target_locale="en")  # type: ignore[arg-type]
+    assert [gained for _lost, gained in found] == ["Barnabas"]
+    assert found[0][0] in {"Силу", "Сила"}
+
+
+@pytest.mark.parametrize(
+    ("source", "translation", "source_locale"),
+    [
+        ("Он сказал: Дал нам Силу Бог.", "Peter said: God gave us power.", "ru"),
+        # «духу» is a Ukrainian genitive too, «силі» a case of *power*.
+        ("Він прийняв Силу Духу.", "Paul received the power of the Spirit.", "uk"),
+        ("Він служив у Силі Духа.", "Peter served in the power of the Spirit.", "uk"),
+    ],
+)
+def test_power_beside_the_spirit_is_not_silas(source: str, translation: str, source_locale: str) -> None:
+    """With no one joined to him, «Силу Бог» is *power* and its giver, and
+    the name the translation writes for a pronoun did not replace anybody."""
+    assert substituted_names(source, translation, source_locale=source_locale, target_locale="en") == []  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("text", "locale"),
+    [
+        ("В нём Сила Божья и Сила Божьего слова", "ru"),
+        ("действует Сила Господня, Сила Христова, Сила Христа", "ru"),
+        ("действует Сила Святой Троицы, Сила Святого Духа", "ru"),
+        ("приняли Силу Всевышнего и Силу Духа", "ru"),
+        ("діє Сила Господня, Сила Святого Духа, Сила Всевишнього", "uk"),
+    ],
+)
+def test_the_divine_titles_still_name_nobody(text: str, locale: str) -> None:
+    assert named_in(text, locale) == frozenset()
+
+
+@pytest.mark.parametrize(
     ("text", "locale", "names"),
     [
         ("Павел берёт Силу и уходит.", "ru", {"paul", "silas"}),

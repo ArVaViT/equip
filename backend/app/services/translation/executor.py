@@ -131,6 +131,8 @@ class TranslationTask:
     content_kind: ContentKind
     source_hash: str
     context: str | None = None
+    #: ``text`` was read from a person's row: ``TranslationFieldSpec.authored``.
+    authored: bool = False
 
 
 @dataclass(frozen=True, slots=True)

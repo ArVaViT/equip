@@ -395,7 +395,7 @@ student and anon.
 - Backend: `pip-audit --requirement requirements.txt --strict` runs in
   CI on every push (`.github/workflows/backend-ci.yml`). It audits the
   pinned runtime deps only -- not dev deps, not the host Python env.
-  Latest run: clean.
+  One temporary ignore, CVE-2026-137940 (Pillow, no fixed release yet).
 - Frontend: `audit-ci --high --skip-dev` runs in CI after `npm ci`
   (`.github/workflows/frontend-ci.yml`) — a HIGH/CRITICAL advisory on
   production deps is a hard gate that fails the build. The workflow

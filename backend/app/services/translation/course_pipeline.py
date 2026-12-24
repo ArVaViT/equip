@@ -139,13 +139,15 @@ def translate_course_content(
     if not tasks:
         return OrchestratorReport()
 
+    active_store = store or LIVE_STORE
     result = execute_plan(
         db,
         tasks,
         provider=provider or get_translation_provider(),
-        store=store or LIVE_STORE,
+        store=active_store,
         budget=active_budget,
     )
+    active_store.discard_withdrawn(db, tasks)
     db.commit()
 
     logger.info(

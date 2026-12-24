@@ -83,6 +83,7 @@ Which editions are which was measured, not assumed — see
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -205,8 +206,44 @@ def _inverse_table() -> dict[str, tuple[tuple[int, int], ...]]:
 
 
 def _hebrew_candidates(chapter: int, verse: int) -> tuple[tuple[int, int], ...]:
-    """Where a Septuagint ``chapter:verse`` lands in Hebrew numbering."""
+    """Where a Septuagint ``chapter:verse`` lands in Hebrew numbering.
+
+    Asked only for a verse after the heading (``_after_heading``): a
+    psalm the table does not hold is one where the two systems agree.
+    """
     return _inverse_table().get(f"{chapter}.{verse}", ((chapter, verse),))
+
+
+@lru_cache(maxsize=1)
+def _first_verse_after_heading() -> dict[int, int]:
+    """For each Septuagint psalm in the table, its first verse Hebrew numbering counts."""
+    first: dict[int, int] = {}
+    for chapter, verse in _table().values():
+        first[chapter] = min(verse, first.get(chapter, verse))
+    return first
+
+
+def _first_counted_verse(chapter: int, locale: LocaleCode | str) -> int:
+    """The number ``locale`` prints on the psalm's first verse after its heading."""
+    system = _numbering_system(locale)
+    if system == "septuagint":
+        return _first_verse_after_heading().get(chapter, 1)
+    return superscription_verses(chapter) + 1 if system == "masoretic" else 1
+
+
+def _after_heading(ref: BibleRef, locale: LocaleCode | str) -> BibleRef | None:
+    """``ref``, as printed by ``locale``, without the psalm's heading.
+
+    «Пс. 50:1» is "To the choirmaster", which reference numbering does
+    not count: ``None``. «Пс. 50:1-21» is the whole psalm, and starts at
+    its first counted verse, 50:3.
+    """
+    first = _first_counted_verse(ref.chapter, locale)
+    if ref.verse_start >= first:
+        return ref
+    if ref.verse_end is None or ref.verse_end < first:
+        return None
+    return replace(ref, verse_start=first, verse_end=None if ref.verse_end == first else ref.verse_end)
 
 
 def remap_psalm(ref: BibleRef, locale: LocaleCode | str) -> BibleRef | None:
@@ -293,6 +330,24 @@ def renumber_between(
         # whatever else differs between them.
         return (ref,)
 
+    first = _first_counted_verse(ref.chapter, source_locale)
+    if ref.verse_start < first and _numbering_system(target_locale) != "reference":
+        # Both editions number the heading, and by the same numbers: only
+        # the psalm's own moves. «Пс. 50:1» is «Ps 51,1».
+        counted = _after_heading(ref, source_locale)
+        return tuple(
+            replace(
+                past,
+                verse_start=ref.verse_start,
+                verse_end=ref.verse_end if counted is None else past.verse_end or past.verse_start,
+            )
+            for past in renumber_between(
+                counted or BibleRef(ref.book, ref.chapter, first),
+                source_locale=source_locale,
+                target_locale=target_locale,
+            )
+        )
+
     out: list[BibleRef] = []
     for as_written in _as_reference_numbering(ref, source_locale):
         mapped = remap_psalm(as_written, target_locale)
@@ -320,18 +375,22 @@ def _as_reference_numbering(ref: BibleRef, locale: LocaleCode | str) -> tuple[Bi
 
     Empty where the edition's number names something the reference
     system does not number at all — a psalm's heading, which is verse 1
-    in a Masoretic edition and no verse anywhere in an English one.
+    in a Masoretic or a Synodal edition and no verse anywhere in an
+    English one. A range that only starts there names the verses after it.
     """
     system = _numbering_system(locale)
     if system == "reference":
         return (ref,)
 
+    counted = _after_heading(ref, locale)
+    if counted is None:
+        return ()
+    ref = counted
+
     if system == "masoretic":
         offset = superscription_verses(ref.chapter)
         if not offset:
             return (ref,)
-        if ref.verse_start - offset < 1:
-            return ()
         return (
             BibleRef(
                 book=ref.book,

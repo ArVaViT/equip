@@ -438,6 +438,7 @@ def _global_announcement_sources(db: Session) -> dict[str, list[TranslationField
                 text=text,
                 content_kind=kind,
                 source_locale=detected or stored,
+                authored=True,
             )
         )
     return sources

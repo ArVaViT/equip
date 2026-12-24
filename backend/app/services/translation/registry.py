@@ -744,6 +744,7 @@ def entity_field_specs(
                 text=text,
                 content_kind=fs.kind_for(str(text)),
                 source_locale=field_source,
+                authored=found is not None,
             )
         )
     return fields
