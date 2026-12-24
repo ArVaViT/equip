@@ -111,8 +111,13 @@ jobs:
       # with a justification (and optional expiry comment) when a fix isn't yet
       # available upstream. We audit requirements.txt (runtime) rather than
       # requirements-ci.txt to avoid noise from dev-only deps.
+      #
+      # CVE-2026-137940 (Pillow 13.0.0, no fixed release as of 2026-12-23): a
+      # crash in ImageMath integer division. Pillow comes in through reportlab;
+      # neither reportlab nor this app calls ImageMath. Remove the exception as
+      # soon as a fixed Pillow is out.
       - name: Audit runtime dependencies with pip-audit
-        run: pip-audit --requirement requirements.txt --strict
+        run: pip-audit --requirement requirements.txt --strict --ignore-vuln CVE-2026-137940
 
       # scripts/ is in scope deliberately. Everything in there talks to
       # the production database — it repairs live rows, audits the live
