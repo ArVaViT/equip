@@ -169,7 +169,7 @@ from __future__ import annotations
 
 import re
 from html import unescape
-from typing import TYPE_CHECKING, Final, NamedTuple
+from typing import TYPE_CHECKING, Final, Literal, NamedTuple
 
 from app.core.sanitize import strip_tags
 from app.schemas.locale import LOCALE_CODES, LanguageNotInTable
@@ -213,7 +213,9 @@ _NAMES: Final[tuple[tuple[str, str, str, str, str], ...]] = (
     ("bartholomew", "Варфоломей/Варфоломея", "Bartholomew", "Bartholomäus", "Варфоломій/Варфоломія"),
     ("thomas", "Фома/Фомы/Фоме/Фому", "Thomas", "Thomas", "Хома/Хоми/Фома"),
     ("thaddaeus", "Фаддей/Фаддея", "Thaddaeus", "Thaddäus", "Тадей/Тадея"),
-    ("judas", "Иуда/Иуды/Иуде/Иуду/Иудой", "Judas", "Judas", "Юда/Юди/Іуда"),
+    # The Ukrainian forms are three letters to a skeleton, so they are read
+    # letter for letter and every case has to be written out.
+    ("judas", "Иуда/Иуды/Иуде/Иуду/Иудой", "Judas", "Judas", "Юда/Юди/Юді/Юду/Юдою/Іуда"),
     ("iscariot", "Искариот/Искариота", "Iscariot", "Iskariot", "Іскаріот/Іскаріота"),
     ("nathanael", "Нафанаил/Нафанаила", "Nathanael", "Nathanael", "Нафанаїл/Нафанаїла"),
     # ---- Acts: the people ----------------------------------------------
@@ -232,7 +234,7 @@ _NAMES: Final[tuple[tuple[str, str, str, str, str], ...]] = (
     ("barnabas", "Варнава/Варнавы/Варнаве/Варнаву/Варнавой", "Barnabas", "Barnabas", "Варнава/Варнави/Варнаву"),
     ("silas", "Сила/Силы/Силе/Силу/Силой", "Silas", "Silas", "Сила/Сили/Силу"),
     ("timothy", "Тимофей/Тимофея/Тимофею", "Timothy", "Timotheus", "Тимофій/Тимофія"),
-    ("titus", "Тит/Тита/Титу", "Titus", "Titus", "Тит/Тита"),
+    ("titus", "Тит/Тита/Титу/Титом/Тите", "Titus", "Titus", "Тит/Тита/Титу/Титом/Титі"),
     ("luke", "Лука/Луки/Луке/Луку/Лукой", "Luke", "Lukas", "Лука/Луки/Луку"),
     ("mark", "Марк/Марка/Марку/Марком", "Mark", "Markus", "Марко/Марка/Марку"),
     ("mary", "Мария/Марии/Марию/Марией", "Mary", "Maria", "Марія/Марії/Марію"),
@@ -252,6 +254,10 @@ _NAMES: Final[tuple[tuple[str, str, str, str, str], ...]] = (
     ("gallio", "Галлион/Галлиона/Галлиону", "Gallio", "Gallio", "Галліон/Галліона"),
     ("felix", "Феликс/Феликса/Феликсу", "Felix", "Felix", "Фелікс/Фелікса"),
     ("festus", "Фест/Феста/Фесту", "Festus", "Festus", "Фест/Феста"),
+    # The procurator under whom Josephus places Theudas. Not in Acts, and
+    # here because «при Фаде» came back «за Феста» — the governor of
+    # Acts 25, a decade later, in a paragraph about dating.
+    ("fadus", "Фад/Фада/Фаде/Фадом", "Fadus", "Fadus", "Фад/Фада/Фаді/Фадом"),
     ("agrippa", "Агриппа/Агриппы/Агриппе/Агриппу", "Agrippa", "Agrippa", "Агриппа/Агриппи"),
     ("lysias", "Лисий/Лисия/Лисию/Лисием", "Lysias", "Lysias", "Лісій/Лісія"),
     ("claudius", "Клавдий/Клавдия/Клавдию", "Claudius", "Klaudius", "Клавдій/Клавдія"),
@@ -297,21 +303,36 @@ _NAMES: Final[tuple[tuple[str, str, str, str, str], ...]] = (
     ("lystra", "Листра/Листры/Листре", "Lystra", "Lystra", "Лістра/Лістри"),
     ("derbe", "Дервия/Дервии", "Derbe", "Derbe", "Дервія/Дервії"),
     ("troas", "Троада/Троады/Троаде", "Troas", "Troas", "Троада/Троади"),
-    ("thessalonica", "Фессалоника/Фессалоники/Фессалонике", "Thessalonica", "Thessalonich", "Солунь/Солуні"),
+    (
+        "thessalonica",
+        "Фессалоника/Фессалоники/Фессалонике",
+        "Thessalonica",
+        "Thessalonich",
+        "Солунь/Солуні/Фессалоніки/Фессалонік/Фессалоніках/Салоніки",
+    ),
     ("berea", "Верия/Верии", "Berea/Beroea", "Beröa", "Верія/Верії"),
     ("athens", "Афины/Афинах/Афин/Афинам", "Athens", "Athen", "Афіни/Афінах/Афін"),
     ("corinth", "Коринф/Коринфа/Коринфе/Коринфом", "Corinth", "Korinth", "Коринф/Коринфі/Коринт/Коринті"),
     ("ephesus", "Ефес/Ефеса/Ефесе/Ефесу", "Ephesus", "Ephesus", "Ефес/Ефесі/Ефеса"),
     ("miletus", "Милит/Милита/Милите", "Miletus", "Milet", "Мілет/Мілеті"),
     ("caesarea", "Кесария/Кесарии/Кесарию", "Caesarea", "Cäsarea", "Кесарія/Кесарії"),
-    ("malta", "Мелит/Мелита/Мальта/Мальте", "Malta/Melita", "Malta", "Мальта/Мальті"),
+    # Ukrainian prints the island both ways — «Мальта» in prose and
+    # «Меліта» in Acts 28:1 — and a lesson that kept the second was read
+    # as having dropped the island altogether.
+    ("malta", "Мелит/Мелита/Мальта/Мальте", "Malta/Melita", "Malta", "Мальта/Мальті/Меліт/Меліта/Меліті"),
+    # Not Malta and not Miletus: the Dalmatian island a minority of
+    # scholars proposed for the shipwreck. It is here because the model
+    # answered «Млет» with «Мілет», a city on another sea.
+    ("mljet", "Млет/Млета/Млете", "Mljet/Meleda", "Mljet", "Млет/Млета/Млеті"),
     ("joppa", "Иоппия/Иоппии/Иоппию", "Joppa", "Joppe", "Йопія/Йопії/Йоппія"),
     ("lydda", "Лидда/Лидды/Лидде", "Lydda", "Lydda", "Лідда/Лідді"),
     ("tarsus", "Тарс/Тарса/Тарсе", "Tarsus", "Tarsus", "Тарс/Тарсі"),
     ("macedonia", "Македония/Македонии/Македонию", "Macedonia", "Mazedonien", "Македонія/Македонії"),
     ("achaia", "Ахаия/Ахаии", "Achaia", "Achaja", "Ахая/Ахаї"),
     ("syria", "Сирия/Сирии/Сирию", "Syria", "Syrien", "Сирія/Сирії"),
-    ("cilicia", "Киликия/Киликии", "Cilicia", "Zilizien", "Кілікія/Кілікії"),
+    # German prints all three, by edition: Luther 2017, Einheitsübersetzung,
+    # Schlachter. Any of them is the province kept.
+    ("cilicia", "Киликия/Киликии", "Cilicia", "Zilizien/Kilikien/Cilicien", "Кілікія/Кілікії"),
     ("galatia", "Галатия/Галатии", "Galatia", "Galatien", "Галатія/Галатії"),
     ("egypt", "Египет/Египта/Египте/Египту", "Egypt", "Ägypten", "Єгипет/Єгипту/Єгипті"),
     ("sinai", "Синай/Синае/Синаю/Синаем", "Sinai", "Sinai", "Синай/Синаю/Синаєм"),
@@ -662,6 +683,38 @@ def _printed() -> dict[str, dict[str, str]]:
 
 _PRINTED: Final[dict[str, dict[str, str]]] = _printed()
 
+
+def _literal() -> dict[str, dict[str, frozenset[str]]]:
+    """locale → the names too short for a skeleton, by their own letters.
+
+    «Тит», «Юда», «Фад»: three letters reduce to a skeleton that would
+    match half the Old Testament, so ``_index`` leaves them out — and for
+    a long time that meant they were not read at all. The cost showed on
+    the Acts course. A Russian lesson named the general «Тит», the German
+    wrote *Titus*, and because the Russian word was invisible the German
+    one was a new man arriving from nowhere: a correct translation
+    parked. The same blindness hid the reverse — «при Фаде» answered
+    with «за Феста» was only caught because an unrelated «Иуда» happened
+    to look missing in the same row.
+
+    So the short forms are read after all, and only literally: the word,
+    case folded, *is* a form written in the table. No ending is guessed
+    and nothing is compared by sound.
+    """
+    literal: dict[str, dict[str, set[str]]] = {locale: {} for locale in LOCALE_CODES}
+    for row in _NAMES:
+        for locale, cell in zip(LOCALE_CODES, row[1:], strict=True):
+            for form in _forms(cell):
+                if len(_skeleton(form)) < _MIN_SKELETON:
+                    literal[locale].setdefault(form.casefold(), set()).add(row[0])
+    return {locale: {form: frozenset(keys) for form, keys in table.items()} for locale, table in literal.items()}
+
+
+_LITERAL: Final[dict[str, dict[str, frozenset[str]]]] = _literal()
+#: Every short form in any language, to decide once whether a short word
+#: is worth keeping as a token at all.
+_ANY_LITERAL: Final[frozenset[str]] = frozenset(form for table in _LITERAL.values() for form in table)
+
 #: Every form of every name, filed by the consonant it starts with. Not
 #: an optimisation detail: ``term_memory._similarity`` returns zero
 #: outright for two skeletons that begin with different consonants, so
@@ -782,6 +835,12 @@ class _Token(NamedTuple):
     #: «Сила Божия», a sentence opening with «Силы». Strict reading
     #: skips it; loose reading does not.
     ordinary_here: bool
+    #: Too short for a skeleton, so readable only letter for letter —
+    #: see ``_literal``.
+    short: bool = False
+    #: A short word standing first in its sentence. Its capital proves
+    #: nothing there, and three letters are easily an ordinary word.
+    opens_sentence: bool = False
 
 
 def _tokens(text: str, locale: str) -> list[_Token]:
@@ -803,9 +862,22 @@ def _tokens(text: str, locale: str) -> list[_Token]:
             continue
         word = match.group(0)
         skeleton = _skeleton(word)
-        if len(skeleton) < _MIN_SKELETON:
-            continue
         folded = word.casefold()
+        if len(skeleton) < _MIN_SKELETON:
+            if folded in _ANY_LITERAL:
+                found.append(
+                    _Token(
+                        word,
+                        skeleton,
+                        match.start(),
+                        locale,
+                        None,
+                        False,
+                        short=True,
+                        opens_sentence=_opens_a_sentence(prose, match.start()),
+                    )
+                )
+            continue
         settled: frozenset[str] | None = None
         place = places.get(folded)
         if place is not None and index > 0 and _adjacent(prose, matches[index - 1], match):
@@ -881,7 +953,13 @@ def _opens_a_sentence(prose: str, start: int) -> bool:
     return position == 0 or prose[position - 1] in _SENTENCE_END or spaces > 1
 
 
-def _named(tokens: list[_Token], locale: str, *, strict: bool) -> list[tuple[str, int, frozenset[str]]]:
+def _named(
+    tokens: list[_Token],
+    locale: str,
+    *,
+    strict: bool,
+    short: Literal["unread", "read", "read_inside_a_sentence"] = "unread",
+) -> list[tuple[str, int, frozenset[str]]]:
     """Which names in the table these words use, word by word.
 
     Returned per word rather than per name because a word that fits two
@@ -912,9 +990,25 @@ def _named(tokens: list[_Token], locale: str, *, strict: bool) -> list[tuple[str
     language they are in. Grammar that settles a word — «из Филипп» —
     settles it for both readings; a capital that is explained otherwise —
     «Сила Божия» — only keeps the word out of the strict one.
+
+    ``short`` says what to do with a word under the skeleton floor. Left
+    unread by default, which is what every caller had before. The two
+    exonerating questions read them, literally. So does the question
+    *did the source name somebody* — but not at the head of a sentence,
+    where a capital is not evidence. The question *did a new name
+    arrive* never does: English "Job" opening a sentence is not the man,
+    and that is the half of an accusation a reader is shown.
     """
     found: list[tuple[str, int, frozenset[str]]] = []
-    for word, skeleton, offset, written_in, settled, ordinary_here in tokens:
+    for token in tokens:
+        word, skeleton, offset, written_in, settled, ordinary_here = token[:6]
+        if token.short:
+            if short == "unread" or (short == "read_inside_a_sentence" and token.opens_sentence):
+                continue
+            literal = _LITERAL[locale].get(word.casefold())
+            if literal:
+                found.append((word, offset, literal))
+            continue
         # Settled once, in the language the words are written in. Read
         # in another column the same letters would come back as the
         # other name — «Филипп» is *Philip* in the English column — and
@@ -987,6 +1081,75 @@ def named_in(text: str, locale: str) -> frozenset[str]:
     return frozenset(keys)
 
 
+#: Names offered to the model for one text. A lesson's summary table can
+#: name sixty people; past this the block stops being something a model
+#: reads and starts being something it skims.
+_MAX_TAUGHT: Final[int] = 40
+
+
+def names_to_teach(text: str, *, source_locale: LocaleCode, target_locale: LocaleCode) -> list[tuple[str, str]]:
+    """The people and places ``text`` names, with what the target
+    language prints for each: ``(source's dictionary form, target's)``.
+
+    The check above reads an answer back; this is the same table shown
+    to the model *before* it answers. Until it was, the first the model
+    heard of «Матфий» being Matthias and not Matthew was a correction
+    after the fact, quoting two words out of a lesson of five thousand —
+    and at temperature 0 the second answer was mostly the first one
+    again. Eight lessons of the Acts course sat parked on names this
+    table already knew.
+
+    Strict evidence only, and only a word that can be one row: «Иаков»
+    is James and Jacob, and a hint that picked one would be this module
+    introducing the substitution it exists to catch.
+    """
+    if source_locale == target_locale or source_locale not in _EXACT or target_locale not in _EXACT:
+        return []
+    pairs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for _word, _offset, keys in _named(_tokens(text, source_locale), source_locale, strict=True, short="read"):
+        if len(keys) != 1:
+            continue
+        (key,) = keys
+        if key in seen:
+            continue
+        seen.add(key)
+        said, printed = printed_in(key, source_locale), printed_in(key, target_locale)
+        if said and printed:
+            pairs.append((said, printed))
+        if len(pairs) == _MAX_TAUGHT:
+            break
+    return pairs
+
+
+def names_somebody_else(said: str, offered: str, *, source_locale: LocaleCode, target_locale: LocaleCode) -> bool:
+    """Is ``offered`` a different person or place from the one ``said`` names?
+
+    Asked of a pair the course's own memory wants to hand the model —
+    "the neighbours wrote «Матвій» for «Матфий»". The memory learns from
+    model output, so it can carry the very substitution this module
+    reports, and offering it again is how one paragraph's mistake
+    becomes the lesson's.
+
+    True only on the same evidence an accusation takes: the source word
+    is a name in the table, and the offered word cannot be read as that
+    name even loosely. A spelling this table never thought of is not
+    somebody else, and neither is a word the table does not know at all
+    — the memory is for exactly those.
+    """
+    if source_locale not in _EXACT or target_locale not in _EXACT:
+        return False
+    named: set[str] = set()
+    for _word, _offset, keys in _named(_tokens(said, source_locale), source_locale, strict=True, short="read"):
+        named |= keys
+    if not named:
+        return False
+    for _word, _offset, keys in _named(_tokens(offered, target_locale), target_locale, strict=False, short="read"):
+        if keys & named:
+            return False
+    return True
+
+
 def substituted_names(
     source: str,
     translation: str,
@@ -1027,7 +1190,7 @@ def substituted_names(
     # translation repeating it has introduced nothing; a Russian
     # «Савлу» has named Saul, so an English "Saul" is not a new man.
     already: set[str] = set()
-    for _word, _offset, keys in _named(source_words, source_locale, strict=False):
+    for _word, _offset, keys in _named(source_words, source_locale, strict=False, short="read"):
         already |= keys
     for locale in _EXACT:
         # Strictly in the other three, and loosely in none of them. A
@@ -1036,15 +1199,15 @@ def substituted_names(
         # asked loosely, the German column reads «Филипп» as an ending
         # away from *Philippi* and quietly exonerates the one row this
         # module was written for.
-        for _word, _offset, keys in _named(source_words, locale, strict=True):
+        for _word, _offset, keys in _named(source_words, locale, strict=True, short="read"):
             already |= keys
     kept: set[str] = set()
-    for _word, _offset, keys in _named(target_words, target_locale, strict=False):
+    for _word, _offset, keys in _named(target_words, target_locale, strict=False, short="read"):
         kept |= keys
 
     missing = sorted(
         (offset, word, keys)
-        for word, offset, keys in _named(source_words, source_locale, strict=True)
+        for word, offset, keys in _named(source_words, source_locale, strict=True, short="read_inside_a_sentence")
         if not (keys & kept)
     )
     # A word is a new name only when *none* of the rows it could be was
@@ -1167,4 +1330,12 @@ def _pair_up(
     return pairs
 
 
-__all__ = ["capitalised_words", "named_in", "not_printed_in", "printed_in", "substituted_names"]
+__all__ = [
+    "capitalised_words",
+    "named_in",
+    "names_somebody_else",
+    "names_to_teach",
+    "not_printed_in",
+    "printed_in",
+    "substituted_names",
+]
