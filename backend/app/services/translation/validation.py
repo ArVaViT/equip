@@ -1583,17 +1583,26 @@ def _check_impossible_reference(
         return None
 
     def impossible(text: str, locale: str) -> set[tuple[str, int]]:
+        # One passage at a time. With the tags simply taken off, the last
+        # word of one table cell stands next to the first of the next,
+        # and a row ending «…auch in Rom» above a row beginning «26:16»
+        # read as Romans 26:16 — a correct German lesson parked for a
+        # citation nobody wrote. A reference does not run across a cell
+        # or a paragraph, so neither does the reading of one.
         found: set[tuple[str, int]] = set()
-        for parsed in parse_references(text, locale):
-            limit = chapters_in(parsed.ref.book)
-            if limit is not None and parsed.ref.chapter > limit:
-                found.add((parsed.ref.book, parsed.ref.chapter))
+        for passage in _PASSAGE_BREAK.split(text):
+            if not passage or not _VERSE_REF_RE.search(passage):
+                continue
+            for parsed in parse_references(strip_tags(passage), locale):
+                limit = chapters_in(parsed.ref.book)
+                if limit is not None and parsed.ref.chapter > limit:
+                    found.add((parsed.ref.book, parsed.ref.chapter))
         return found
 
-    written = impossible(prose, target_locale)
+    written = impossible(translated, target_locale)
     if not written:
         return None
-    named = written - impossible(strip_tags(source), source_locale)
+    named = written - impossible(source, source_locale)
     if not named:
         return None
     listed = ", ".join(f"{book} {chapter} (the book has {chapters_in(book)})" for book, chapter in sorted(named))

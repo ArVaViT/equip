@@ -1663,6 +1663,90 @@ def normalize_characters(text: str, locale: LocaleCode, content_kind: ContentKin
     return "".join(out)
 
 
+# ---------------------------------------------------------------------------
+# One word, one alphabet
+# ---------------------------------------------------------------------------
+
+# Latin letters that are drawn exactly like a Cyrillic one. Only these:
+# the repair below is allowed because a reader cannot see that anything
+# was wrong, and that is true of «мужi» and not of «Demтріус».
+_LOOKALIKES: Final[dict[str, str]] = {
+    "a": "а",
+    "c": "с",
+    "e": "е",
+    "o": "о",
+    "p": "р",
+    "x": "х",
+    "y": "у",
+    "A": "А",
+    "B": "В",
+    "C": "С",
+    "E": "Е",
+    "H": "Н",
+    "K": "К",
+    "M": "М",
+    "O": "О",
+    "P": "Р",
+    "T": "Т",
+    "X": "Х",
+}
+# The dotted i is a Ukrainian letter and not a Russian one, so it is
+# only a look-alike where the alphabet has something to look like.
+_LOOKALIKES_BY_LOCALE: Final[dict[str, dict[str, str]]] = {
+    "ru": _LOOKALIKES,
+    "uk": {**_LOOKALIKES, "i": "і", "I": "І"},
+}
+_CYRILLIC_LETTER: Final[re.Pattern[str]] = re.compile(r"[\u0400-\u04FF]")
+_LATIN_LETTER: Final[re.Pattern[str]] = re.compile(r"[A-Za-z]")
+_ANY_WORD: Final[re.Pattern[str]] = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+
+def fold_lookalike_letters(text: str, locale: LocaleCode, source: str = "") -> str:
+    """Put a Cyrillic word that borrowed Latin look-alikes back in one
+    alphabet.
+
+    The model writing Ukrainian sometimes reaches for the Latin ``i`` in
+    the middle of a Cyrillic word — «мужi браття», «Дiї», «Фiнiк». On
+    the page the two are the same shape, which is the whole problem: the
+    word is not found by search, is read letter by letter by a screen
+    reader, and ``validation`` rightly refuses it as a word in two
+    alphabets. Five lessons of the Acts course were parked on it, and
+    asking again at temperature 0 wrote the same letter again.
+
+    So it is repaired rather than reported, under conditions narrow
+    enough that nothing a person wrote on purpose is touched:
+
+    * the word has Cyrillic letters in it, and *every* Latin letter in
+      it is one of the look-alikes — «Demтріус» is a model stopping
+      halfway through a word, and stays for the validator to refuse;
+    * the word does not stand in the source — an author who wrote
+      «iPhone-ом» or a product code meant it;
+    * it is prose: tags, attributes, URLs, entities and code are masked
+      out exactly as they are for every other rule in this module.
+
+    One character for one, so offsets and length are unchanged.
+    """
+    table = _LOOKALIKES_BY_LOCALE.get(locale)
+    if table is None or not text or not _LATIN_LETTER.search(text):
+        return text
+    free = _free_mask(text)
+    out = list(text)
+    for match in _ANY_WORD.finditer(text):
+        word = match.group(0)
+        if not _CYRILLIC_LETTER.search(word):
+            continue
+        latin = _LATIN_LETTER.findall(word)
+        if not latin or any(letter not in table for letter in latin):
+            continue
+        if not all(free[match.start() : match.end()]):
+            continue
+        if source and word in source:
+            continue
+        for index in range(match.start(), match.end()):
+            out[index] = table.get(text[index], text[index])
+    return "".join(out)
+
+
 def normalize_typography(
     text: str,
     locale: LocaleCode,
@@ -1698,4 +1782,4 @@ def normalize_typography(
     return result
 
 
-__all__ = ["normalize_characters", "normalize_typography"]
+__all__ = ["fold_lookalike_letters", "normalize_characters", "normalize_typography"]

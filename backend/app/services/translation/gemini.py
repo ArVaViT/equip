@@ -47,7 +47,7 @@ from app.services.translation.protocol import (
 )
 from app.services.translation.reviewer import ReviewVerdict, build_review_prompt, parse_review
 from app.services.translation.term_memory import TermMemory, merge_pairs
-from app.services.translation.typography import normalize_typography
+from app.services.translation.typography import fold_lookalike_letters, normalize_typography
 from app.services.translation.validation import tag_names
 
 logger = logging.getLogger(__name__)
@@ -86,6 +86,11 @@ _RETRYABLE_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 # it will recur on every retry, and the attempt cap is exactly the
 # mechanism meant to stop asking.
 _UNAVAILABLE_STATUSES = _RETRYABLE_STATUSES | frozenset({401, 403, 404})
+
+
+#: A fence marker exactly as ``prompt.build_user_prompt`` writes one,
+#: with the line break in front of it when it has a line to itself.
+_STRAY_FENCE_RE: Final[re.Pattern[str]] = re.compile(r"\n?===(?:BEGIN|END)_[0-9a-f]{16}===")
 
 
 def _is_unavailable(status_code: int) -> bool:
@@ -442,6 +447,19 @@ class GeminiTranslationProvider:
                 request.target_locale,
             )
             result = replace(result, text=unfenced)
+
+        # A Cyrillic word spelled with a Latin look-alike is put back in
+        # one alphabet before anything reads it. Here for the same reason
+        # as the fence above: the decision needs the source, where a word
+        # the author spelled that way on purpose still stands.
+        one_alphabet = fold_lookalike_letters(result.text, request.target_locale, request.text)
+        if one_alphabet != result.text:
+            logger.warning(
+                "gemini: folded latin look-alikes into cyrillic words entity_kind=%s locale=%s",
+                request.content_kind,
+                request.target_locale,
+            )
+            result = replace(result, text=one_alphabet)
 
         pointed = normalize_typography(result.text, request.target_locale, request.content_kind)
         if pointed != result.text:
@@ -976,7 +994,17 @@ class GeminiTranslationProvider:
         wrong, every check that would have failed still fails.
         """
         if "===BEGIN" not in text:
-            return text
+            # The other shape of the same habit: the translation, whole
+            # and correct, and then the closing marker repeated after
+            # it. Two lessons of the Acts course were parked on exactly
+            # that — a paragraph ending ``</details>`` followed by
+            # ``===END_7484c62d73f6d926===`` — and because a lesson is
+            # asked for in pieces, the marker sat in the middle of the
+            # finished page. Only a marker of our own making is taken
+            # out: the sixteen hex digits are drawn per request, and
+            # anything fence-shaped the author wrote was defanged to
+            # ``===_END`` before it was sent.
+            return _STRAY_FENCE_RE.sub("", text).strip() or text
         after_begin = text.rsplit("===BEGIN", 1)[-1]
         # The token itself runs to the end of its line; the content
         # starts on the next one.

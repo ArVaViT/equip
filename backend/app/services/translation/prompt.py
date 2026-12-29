@@ -67,6 +67,7 @@ from typing import TYPE_CHECKING
 
 from app.schemas.locale import LOCALE_DISPLAY_NAMES
 from app.services.translation.glossary import glossary_block, terms_in
+from app.services.translation.proper_names import names_somebody_else, names_to_teach
 from app.services.translation.term_memory import memory_block
 
 if TYPE_CHECKING:
@@ -242,6 +243,16 @@ def build_user_prompt(
     if source_locale and target_locale:
         pairs = terms_in(text, source_locale=source_locale, target_locale=target_locale)
         hint += glossary_block(pairs)
+        hint += names_block(names_to_teach(text, source_locale=source_locale, target_locale=target_locale))
+        # What the neighbours did is not offered where it names somebody
+        # else. The memory learns from model output, and the neighbour
+        # may be the paragraph that wrote «Матвій» for Matthias — two
+        # lines for one name, the second contradicting the first.
+        term_memory = tuple(
+            pair
+            for pair in term_memory
+            if not names_somebody_else(pair[0], pair[1], source_locale=source_locale, target_locale=target_locale)
+        )
     if term_memory:
         # After the glossary, and never instead of it: the register is a
         # rule and this is a report of what the neighbours did. The two
@@ -279,6 +290,40 @@ def build_user_prompt(
     safe_text = _scrub_fence_lookalikes(text)
 
     return f"{hint}Translate the text between the fences. Output the translation only.\n{begin}\n{safe_text}\n{end}"
+
+
+def names_block(pairs: list[tuple[str, str]]) -> str:
+    """Render the biblical names of this text as prompt lines, or an
+    empty string for none.
+
+    Stated as a fact about the target language and not as a preference,
+    which is where it parts company with ``memory_block``. What the
+    neighbours wrote can be declined; who Matthias is cannot. The two
+    failures this is written against are both a name answered with a
+    *different real name* — «Матфий» with the evangelist, «Млет» with
+    Miletus — and a hint that may be ignored is ignored exactly there,
+    because the wrong name is the more familiar one.
+
+    It does say what the line is not: an instruction to translate an
+    ordinary word that happens to be spelled like a name.
+    """
+    if not pairs:
+        return ""
+    lines = "\n".join(
+        f"  {_scrub_fence_lookalikes(source)} → {_scrub_fence_lookalikes(target)}" for source, target in pairs
+    )
+    return (
+        "People and places of the Bible named in the text below, each with "
+        "the name the target language's Bible prints for it:\n"
+        f"{lines}\n"
+        "Where the text names one of them, write that name — in whatever "
+        "grammatical form the sentence needs — and no other. A name that "
+        "looks or sounds similar belongs to a different person or place: "
+        "Matthias is not Matthew, Philippi is not Philip. Do not replace a "
+        "name with a second name the same person also carries. A name "
+        "that is not in this list is written the way the target language "
+        "writes it; never swap it for a better-known one.\n\n"
+    )
 
 
 def _scrub_fence_lookalikes(value: str) -> str:
